@@ -1,6 +1,6 @@
 // [기능 1] 몰입형 연출 (Stage)
-// 플롯 소개 페이지의 "소개"와 "캐릭터" 구역에서 제작자가 "원하는 느낌"을 적으면,
-// AI가 글을 인터랙티브 페이지로 만들어 원래 자리에 보여 준다.
+// 작가가 편집 화면(Creator Studio)에서 "원하는 느낌"을 적으면 AI가 소개를 인터랙티브 페이지로 만들고,
+// 플롯 소개 페이지의 "소개"와 "캐릭터" 구역에서 원래 글 대신 보여 준다.
 
 ZSC.stage = {
   // 연출을 붙일 수 있는 구역. 제타 소개 페이지의 제목 글자로 위치를 찾는다.
@@ -70,7 +70,6 @@ ZSC.stage = {
     const toolbar = document.createElement("div");
     toolbar.className = "zsc-toolbar";
     toolbar.innerHTML = `
-      <button class="zsc-btn zsc-primary" data-action="create">✨ 연출 만들기</button>
       ${sectionId === "character" ? `
         <button class="zsc-btn" data-action="profile">📋 프로필로 정리</button>
         <button class="zsc-btn" data-action="profile-refresh" hidden>다시 정리</button>` : ""}
@@ -93,7 +92,6 @@ ZSC.stage = {
     const ctx = { sectionId, section, heading, original, toolbar, frameBox, profileBox, html: null, view: "original", lastView: null };
     toolbar.addEventListener("click", (event) => {
       const action = event.target.dataset.action;
-      if (action === "create") this.openEditor(ctx);
       if (action === "profile") this.showProfile(ctx, false);
       if (action === "profile-refresh") this.showProfile(ctx, true);
       if (action === "toggle") this.toggle(ctx);
@@ -224,7 +222,8 @@ ZSC.stage = {
         goButton.textContent = "만드는 중… (1~2분, 붐비면 자동으로 다시 시도해요)";
       }
       const { profile, config } = await this.kitData();
-      const payload = { ...this.collectSource(ctx), vibe, content, options, profile, config };
+      const source = ctx.collect ? ctx.collect() : this.collectSource(ctx);
+      const payload = { ...source, vibe, content, options, profile, config };
       const result = await chrome.runtime.sendMessage({ type: "generate-stage", payload });
 
       if (!result || !result.ok) {
@@ -236,19 +235,26 @@ ZSC.stage = {
       }
       await ZSC.util.set(this.storageKey(ctx.sectionId), { html: result.html, vibe, createdAt: Date.now() });
       modal.remove();
-      this.show(ctx, result.html);
+      if (ctx.onDone) ctx.onDone(result.html);
+      else this.show(ctx, result.html);
     });
   },
 
   // 격리된 sandbox.html을 iframe으로 띄우고, 준비되면 HTML을 보낸다.
   async show(ctx, html) {
-    const data = await this.kitData();
     ctx.html = html;
-    ctx.frameBox.innerHTML = "";
+    await this.renderFrame(ctx.frameBox, html);
+    this.setView(ctx, "stage");
+  },
+
+  // 소개 페이지와 편집 화면 미리보기가 같이 쓰는 연출 표시 함수
+  async renderFrame(box, html) {
+    const data = await this.kitData();
+    box.innerHTML = "";
     const frame = document.createElement("iframe");
     frame.className = "zsc-frame";
     frame.src = chrome.runtime.getURL("sandbox.html");
-    ctx.frameBox.appendChild(frame);
+    box.appendChild(frame);
 
     const onMessage = (event) => {
       if (event.source !== frame.contentWindow) return;
@@ -261,9 +267,6 @@ ZSC.stage = {
       }
     };
     window.addEventListener("message", onMessage);
-
-    ctx.toolbar.querySelector('[data-action="create"]').textContent = "✨ 다시 만들기";
-    this.setView(ctx, "stage");
   },
 
   toggle(ctx) {

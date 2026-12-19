@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "제타 스테이지",
   "version": "1.0.0",
-  "description": "제작자가 원하는 분위기를 적으면 AI가 플롯 소개를 인터랙티브 연출 페이지로 만들어 주는 확장 프로그램",
+  "description": "제타 작가가 소개글을 템플릿과 AI로 꾸미고, 사용자가 대화를 더 편하게 이어가도록 돕는 확장 프로그램",
   "permissions": [
     "storage",
     "unlimitedStorage"
@@ -33,6 +33,10 @@
         "src/common.js",
         "src/profile.js",
         "src/stage.js",
+        "src/studio/blocks.js",
+        "src/studio/templates.js",
+        "src/studio/preview.js",
+        "src/studio/studio.js",
         "src/editor.js",
         "src/content.js"
       ],

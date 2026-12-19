@@ -14,22 +14,74 @@ ZSC.editor = {
     if (!heading || heading.dataset.zscMounted) return;
     const section = heading.closest("section") || heading.parentElement;
     heading.dataset.zscMounted = "true";
+    ZSC.util.applyZetaTheme(document.documentElement);
 
+    // 제타 편집 화면이 실제로 쓰는 클래스(소개글 구역, 임시저장·발행 버튼)를 그대로 써서
+    // 확장이 붙인 부분이 원래 화면과 구분되지 않게 한다.
+    const z = ZSC.util.ZETA_CLASS;
     const card = document.createElement("section");
-    card.className = "zsc-ed-entry";
+    card.className = "zsc-ed-entry " + z.section;
     card.innerHTML = `
-      <h3>제타 스테이지 연출</h3>
-      <div class="zsc-ed-entry-box">
-        <div>
-          <b>소개를 게임 오프닝처럼 꾸미기</b>
-          <p>캐릭터 정보, 이미지, 분위기, 날씨, 소리를 정하면 AI가 소개 연출을 만들어요. 코딩은 필요 없어요.</p>
-          <p class="zsc-ed-entry-status"></p>
-        </div>
-        <button class="zsc-btn zsc-primary" data-action="open">✨ 연출 편집기 열기</button>
+      <h3 class="${z.heading}">Creator Studio</h3>
+      <div class="${z.box}">
+        <section class="zsc-ed-entry-row">
+          <div class="flex shrink flex-col gap-1">
+            <h4 class="${z.title}">템플릿으로 소개글 꾸미기</h4>
+            <span class="${z.caption}">장르 템플릿과 블록으로 소개글을 만들고 마크다운으로 바로 넣어요.
+확장이 없는 독자에게도 그대로 보여요.</span>
+          </div>
+          <button type="button" class="${z.primary}" data-action="studio">디자인 편집기</button>
+        </section>
+        <section class="zsc-ed-entry-row">
+          <div class="flex shrink flex-col gap-1">
+            <h4 class="${z.title}">AI로 꾸미기</h4>
+            <span class="${z.caption}">원하는 느낌을 적으면 AI가 소개를 게임 오프닝 같은 연출로 만들어요.</span>
+            <span class="${z.caption} zsc-ed-entry-status"></span>
+          </div>
+          <div class="zsc-ed-entry-actions">
+            <button type="button" class="${z.primary}" data-action="ai" data-section="intro">소개 꾸미기</button>
+            <button type="button" class="${z.secondary}" data-action="ai" data-section="character">캐릭터 꾸미기</button>
+            <button type="button" class="${z.secondary}" data-action="open">세부 편집</button>
+          </div>
+        </section>
+        <div class="zsc-ed-ai-preview" hidden></div>
       </div>`;
     section.after(card);
-    card.querySelector('[data-action="open"]').addEventListener("click", () => this.open());
+    card.addEventListener("click", (event) => {
+      const button = event.target.closest("button");
+      if (!button) return;
+      if (button.dataset.action === "studio") ZSC.studio.open();
+      if (button.dataset.action === "open") this.open();
+      if (button.dataset.action === "ai") this.openAi(card, button.dataset.section);
+    });
     this.updateEntryStatus(card);
+  },
+
+  // 처음 만든 "AI로 꾸미기"(원하는 느낌 → 연출)를 편집 화면에서 실행한다.
+  // 원문은 독자용 소개 페이지 대신 편집 화면 오른쪽 미리보기에서 가져온다.
+  openAi(card, sectionId) {
+    const preview = this.readPreviewText();
+    const box = card.querySelector(".zsc-ed-ai-preview");
+    ZSC.stage.openEditor({
+      sectionId,
+      section: ZSC.stage.SECTIONS[sectionId],
+      collect: () => ({
+        section: sectionId,
+        title: preview.title || ZSC.util.getPlotTitle(),
+        intro: preview.intro.slice(0, sectionId === "intro" ? 6000 : 2000),
+        characters: preview.characters.slice(0, sectionId === "character" ? 6000 : 3000),
+        images: [...document.querySelectorAll("[data-preview-anchor] img, main img")]
+          .map((img) => img.currentSrc || img.src)
+          .filter((src, i, all) => src && src.startsWith("https://") && all.indexOf(src) === i)
+          .slice(0, 6),
+      }),
+      onDone: async (html) => {
+        box.hidden = false;
+        await ZSC.stage.renderFrame(box, html);
+        box.scrollIntoView({ behavior: "smooth", block: "start" });
+        this.updateEntryStatus(card);
+      },
+    });
   },
 
   async updateEntryStatus(card) {
