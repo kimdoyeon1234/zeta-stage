@@ -143,7 +143,7 @@ ZSC.stage = {
 
       const goButton = event.target;
       goButton.disabled = true; // 생성 중 중복 요청 방지
-      goButton.textContent = "만드는 중… (1~2분)";
+      goButton.textContent = "만드는 중… (1~2분, 붐비면 자동으로 다시 시도해요)";
       errorBox.hidden = true;
 
       const content = contentInput.value.trim();
