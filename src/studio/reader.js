@@ -10,7 +10,7 @@ ZSC.reader = {
       if (!heading) return;
       const box = this.findOriginal(heading);
       const first = box && box.querySelector(".body1");
-      const original = first && this.introBox(first, box);
+      const original = first && this.introBox(first, box.parentElement);
       if (original) await this.overlay(original, { checkStorage: true });
       return;
     }
@@ -120,10 +120,11 @@ ZSC.reader = {
   // 소개글은 글 칸(.body1)과 이미지 칸이 번갈아 나온다. 그 칸들을 모두 감싸는 가장 안쪽 상자를 원문으로 잡는다.
   // (글 칸 하나뿐이면 그 글 칸 자체)
   introBox(first, limit) {
-    const texts = limit.querySelectorAll(".body1").length;
-    const imgs = limit.querySelectorAll("img").length;
+    // 위로 올라가다가 소개글 밖 제목("소개", "캐릭터" 등)이 있는 상자를 만나면 멈춘다.
+    // 편집 미리보기에는 소개글 아래 캐릭터 카드(.body1)도 같이 있어서, 글 칸 수로 세면 너무 멀리 올라간다.
+    const pageHeading = (el) => [...el.children].some((c) => /^H[1-4]$/.test(c.tagName) || (c.querySelector("h1, h2, h3, h4") && ![...c.querySelectorAll("h1, h2, h3, h4")].every((h) => h.closest(".body1"))));
     let el = first;
-    while (el !== limit && el.parentElement && (el.querySelectorAll(".body1").length < texts || el.querySelectorAll("img").length < imgs)) el = el.parentElement;
+    while (el.parentElement && el.parentElement !== limit && !pageHeading(el.parentElement)) el = el.parentElement;
     return el;
   },
 
