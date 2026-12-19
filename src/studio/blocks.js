@@ -199,8 +199,6 @@ Object.assign(ZSC.studio, {
     if (images > ZSC.studio.LIMITS.images) warnings.push(`이미지가 ${images}장이에요. 제타 소개글은 5장까지예요.`);
     if (/^\s*\|.*\|\s*$/m.test(md) && /^\s*\|?\s*:?-{3,}/m.test(md)) warnings.push("표 문법은 제타에서 지원되는지 확인되지 않았어요. 그대로 보일 수 있어요.");
     if (/<[a-z][^>]*>/i.test(md)) warnings.push("HTML 태그는 제타 소개글에서 글자 그대로 보여요.");
-    const local = (blocks || []).filter((b) => ZSC.studio.isLocalImage(b.type === "image" ? b.url : b.image)).length;
-    if (local) warnings.push(`내 컴퓨터에서 올린 사진 ${local}장은 디자인에만 보여요. 일반 독자에게도 보이려면 소개글에 넣을 때 제타 이미지로 함께 올려요.`);
     return { chars, images, warnings };
   },
 });

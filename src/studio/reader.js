@@ -41,6 +41,19 @@ ZSC.reader = {
     const content = ZSC.studio.fromRendered(original);
     content.order = ZSC.studio.decodeOrder(text) || [];
     if (design.colors) content.theme = ZSC.studio.decodeTheme(text) || ZSC.studio.presetTheme(design.colors[0]);
+    // 제타 이미지 칸으로 올린 사진을 표시대로 인물·사진 블록에 돌려준다.
+    const pics = ZSC.studio.decodePics(text);
+    const photoBoxes = pics.length ? this.photoItems(original).slice(-pics.length) : []; // 우리가 올린 사진은 맨 뒤에 붙는다
+    pics.forEach((code, i) => {
+      const box = photoBoxes[i];
+      const img = box && box.querySelector("img");
+      if (!img) return;
+      const url = ZSC.studio.fullImage(img.currentSrc || img.src);
+      const n = Number(code.slice(1));
+      if (code[0] === "c" && content.characters[n]) content.characters[n].image = url;
+      if (code[0] === "i") content.images[n] = { url, caption: (content.images[n] && content.images[n].caption) || "" };
+    });
+    content.images = content.images.filter(Boolean);
     await this.fillLocalImages(content);
 
     let wrap = parent.querySelector(":scope > .zsc-design");
@@ -65,6 +78,7 @@ ZSC.reader = {
       });
     }
     wrap.querySelector(".zsc-design-name").textContent = `디자인 · ${design.name}`;
+    this.photos = photoBoxes.slice(0, pics.length);
     this.hide(original, !keepOriginal);
     await ZSC.stage.renderFrame(wrap.querySelector(".zsc-design-box"), design.html, { content });
   },
@@ -85,7 +99,26 @@ ZSC.reader = {
   },
 
   // 제타 칸은 display:flex 클래스가 붙어 있어서 hidden 속성만으로는 안 숨겨질 수 있다.
-  hide(el, on) { el.hidden = on; el.style.display = on ? "none" : ""; },
+  // 디자인을 보일 때는 디자인에 들어간 사진 칸도 같이 숨긴다.
+  hide(el, on) {
+    [el, ...(this.photos || [])].forEach((x) => { x.hidden = on; x.style.display = on ? "none" : ""; });
+  },
+
+  // 소개글 글 칸 뒤에 이어지는 제타 이미지 칸들 (순서대로)
+  photoItems(original) {
+    let node = original;
+    for (let level = 0; level < 3 && node && node.parentElement; level++) {
+      const items = [];
+      for (let el = node.nextElementSibling; el; el = el.nextElementSibling) {
+        if (el.classList.contains("zsc-design")) continue;
+        if (el.querySelector(".body1, h1, h2, h3, h4")) continue;
+        if (el.querySelector("img")) items.push(el);
+      }
+      if (items.length) return items;
+      node = node.parentElement;
+    }
+    return [];
+  },
 
   // 소개 제목 다음 칸 중 우리가 붙인 요소(zsc-*)를 건너뛴 첫 칸이 제타가 그린 소개글이다.
   findOriginal(heading) {
