@@ -4,6 +4,7 @@
 (function main() {
   const run = () => {
     ZSC.stage.mount();   // 소개 페이지: 연출 보기·만들기, 프로필 정리
+    ZSC.reader.mount();  // 소개 페이지: 소개글 디자인 표시가 있으면 디자인으로 보기
     ZSC.editor.mount();  // 편집 페이지: 작가용 연출 편집기
   };
 

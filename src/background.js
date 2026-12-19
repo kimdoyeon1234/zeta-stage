@@ -76,6 +76,45 @@ async function generateStage(payload) {
   return html;
 }
 
+// "AI로 새 디자인": 소개글 내용(ZS.content)을 읽어서 그리는 디자인 템플릿을 만든다.
+// 글자를 HTML에 박아 넣지 않게 해서, 다른 작가가 마켓에서 가져가 자기 소개글에 그대로 쓸 수 있다.
+const DESIGN_PROMPT = `당신은 AI 스토리 플랫폼 "제타"의 소개글 디자인 템플릿을 만드는 디자이너입니다.
+만든 템플릿은 마켓에 공개되어 다른 작가의 소개글에도 쓰입니다. 그래서 글자를 직접 적지 않고 데이터를 읽어서 그립니다.
+
+데이터: 페이지에 window.ZS가 있고 ZS.content에 소개글 내용이 들어 있습니다.
+ZS.content = {
+  title: 작품 제목, sub: 부제, tagline: 한 줄 소개, tags: ["태그", ...],
+  characters: [{ name, desc, info: [["라벨", "값"], ...], traits: ["성격", ...] }],
+  relations: [["이름", "관계", "이름"], ...],
+  sections: [{ title, text }],   // 세계관, 줄거리 같은 본문
+  start: 시작 상황, notices: ["주의사항", ...]
+}
+ZS.esc(문자열): HTML 이스케이프와 줄바꿈 처리. 데이터를 넣을 때 꼭 씁니다.
+
+규칙:
+- 하나의 완결된 HTML 문서. CSS와 JS는 문서 안에. 외부 리소스는 Google Fonts만.
+- 화면에 나오는 모든 글은 ZS.content에서 읽습니다. 예시 문장, 이름, 줄거리를 지어내 넣지 않습니다. (UI 라벨 PROFILE, STORY 같은 장식 글자는 괜찮습니다)
+- 비어 있는 항목(빈 배열, 빈 문자열)은 그 구역을 통째로 숨깁니다.
+- body는 margin 0, 배경 투명. 바깥 카드는 width:100%, border-radius:12px로 양옆 여백 없이 꽉 차게. 최대 너비를 정하지 않습니다. 높이는 내용만큼(100vh 금지).
+- 제타 다크 테마(#151516 주변)와 어울리는 색. 모바일 390px에서도 깨지지 않게.
+- 원하는 느낌을 디자인의 중심에 두고, 클릭하면 뒤집히거나 펼쳐지는 작은 상호작용을 하나 이상 넣습니다.
+- 실제 서비스의 로고나 상표는 흉내 내지 않습니다.
+- alert, confirm, prompt, 새 창, 외부 서버 전송 금지.
+- 답변에는 \`\`\`html 코드 블록 하나만 출력합니다.`;
+
+async function generateDesign({ vibe, content }) {
+  const settings = await loadSettings();
+  const prompt = [
+    `# 원하는 느낌\n${vibe}`,
+    `# 미리보기에 쓸 예시 데이터 (구조 참고용. HTML에 글자를 직접 넣지 마세요)\n${JSON.stringify(content || {})}`,
+  ].join("\n\n");
+  const html = extractHtml(await callAI(settings, { system: DESIGN_PROMPT, prompt }));
+  if (!/<html|<body|<div/i.test(html)) {
+    throw new Error("AI 응답에서 HTML을 찾지 못했어요. 다시 시도해 주세요.");
+  }
+  return html;
+}
+
 async function loadSettings() {
   const settings = await chrome.storage.local.get(["provider", "apiKey", "geminiModel"]);
   if (!settings.apiKey) {
@@ -250,6 +289,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       .then((html) => sendResponse({ ok: true, html }))
       .catch((error) => sendResponse({ ok: false, error: error.message }));
     return true; // 비동기로 응답한다는 표시
+  }
+
+  if (message.type === "generate-design") {
+    generateDesign(message.payload)
+      .then((html) => sendResponse({ ok: true, html }))
+      .catch((error) => sendResponse({ ok: false, error: error.message }));
+    return true;
   }
 
   return false;

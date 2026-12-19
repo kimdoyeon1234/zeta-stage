@@ -36,6 +36,11 @@ ZSC.studio.BLOCKS = {
     fields: [["text", "한 줄 소개", "area"]],
     md: (b) => [ZSC.studio.quote(b.text)],
   },
+  tags: {
+    name: "해시태그",
+    fields: [["text", "#태그 #태그 처럼 띄어 써요"]],
+    md: (b) => [ZSC.studio.parseTags(b.text).map((t) => "#" + t).join(" ")],
+  },
   heading: {
     name: "소제목",
     fields: [["text", "소제목"]],
