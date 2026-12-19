@@ -1,205 +1,293 @@
 // [Creator Studio] 기본 디자인 템플릿 (마켓 샘플)
 // 디자인 = sandbox 안에서 ZS.content(소개글 내용)를 읽어 그리는 HTML. 글자는 디자인에 들어 있지 않아 누구 작품에나 쓸 수 있다.
-// 제타 인기 작품 소개글에서 자주 보이는 형식(필름 표지, PROFILE 카드, 익명 게시판, 사건 파일, 양피지)을 참고해 새로 만든 것이다.
-// sample: 마켓에서 미리 볼 때와 "샘플 내용 불러오기"에 쓰는 예시 블록. (실제 작품 문장을 옮기지 않은 창작 예시)
+// 여기에는 필름 표지, 관리국 단말기, 수인 도감이 있고, 장르별 기본·연출 템플릿은 designs-genre.js에 있다.
+// sample: 이 디자인의 블록 구성과 예시 내용. 디자인을 고르면 이 순서대로 블록이 바뀐다. 예시 문장은 모두 새로 지은 것이다.
+// names / fields: 이 디자인에서 블록과 입력칸이 화면의 어느 부분인지 알 수 있게 붙이는 이름
+// 접는 칸(details)은 기밀, 숨긴 이야기처럼 독자가 궁금해서 눌러 보는 내용에만 쓴다.
 
 (() => {
   // 모든 디자인이 같이 쓰는 머리 부분: 여백 없이 제타 작품 설명 칸 너비를 꽉 채운다.
   const head = (css) => `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<style>*{box-sizing:border-box}html,body{margin:0;padding:0;background:transparent}body{font-family:Pretendard,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;-webkit-font-smoothing:antialiased;word-break:keep-all}${css}</style></head><body><div id="app"></div><script>
+<style>*{box-sizing:border-box;min-width:0}html,body{margin:0;padding:0;background:transparent}body{font-family:Pretendard,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;-webkit-font-smoothing:antialiased;word-break:keep-all;overflow-wrap:anywhere}
+.sil{display:block;overflow:hidden}.sil svg{display:block;width:100%;height:100%}
+details.sec>summary{list-style:none;cursor:pointer;user-select:none}details.sec>summary::-webkit-details-marker{display:none}
+details.sec>summary .lk:after{content:"눌러서 보기"}details.sec[open]>summary .lk:after{content:"접기"}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+${css}</style></head><body><div id="app"></div><script>
 const c=ZS.content,e=ZS.esc,app=document.getElementById("app");
-const info=(ch)=>ch.info.map(([k,v])=>v?e(k)+" "+e(v):e(k));`;
+const L=(t)=>e(t).replace(/\\n/g,"<br>");
+const info=(ch)=>ch.info.map(([k,v])=>v?e(k)+" "+e(v):e(k));
+const val=(ch,re)=>{const f=(ch.info||[]).find(([k])=>re.test(k));return f?f[1]:"";};
+const others=(ch,re)=>(ch.info||[]).filter(([k])=>!re.test(k));
+const num=(v)=>{const n=parseFloat(String(v||"").replace(/[^0-9.]/g,""));return isNaN(n)?null:n;};
+const src=(u)=>String(u||"").replace(/["'<>\\s]/g,"");
+const pic=(u,cls)=>u?'<img class="'+(cls||"")+'" src="'+src(u)+'" alt="">':"";
+const SIL='<svg viewBox="0 0 300 360" preserveAspectRatio="xMidYMax slice"><path d="M150 70c38 0 62 30 62 72 0 30-12 56-28 70v18c40 8 76 30 86 70l6 70H24l6-70c10-40 46-62 86-70v-18c-16-14-28-40-28-70 0-42 24-72 62-72z" style="fill:var(--sil,#05070b)"/></svg>';
+const ph=(u,cls)=>u?'<img class="'+(cls||"")+'" src="'+src(u)+'" alt="">':'<div class="'+(cls||"")+' sil">'+SIL+'</div>';
+const sec=(t,b,cls)=>'<details class="sec '+(cls||"")+'"><summary><span class="st">'+e(t||"기밀")+'</span><span class="lk"></span></summary><div class="sb">'+L(b)+'</div></details>';
+const imgs=c.images||[],H=c.hook||{lines:[],quote:""},TT=c.timetable||{rows:[]},TL=c.timeline||{rows:[]},CH=c.chat||{rows:[]};
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const misc=(done)=>{let h="";const has=(k)=>done.indexOf(k)<0;
+if(has("sections"))c.sections.forEach(s=>{h+='<div class="m-box">'+(s.title?'<div class="m-h">'+e(s.title)+'</div>':'')+'<p>'+L(s.text)+'</p></div>';});
+if(has("rules"))(c.rules||[]).forEach(r=>{h+='<div class="m-box"><div class="m-h">'+e(r.title||"규칙")+'</div><ul>'+r.items.map(x=>'<li>'+e(x)+'</li>').join("")+'</ul></div>';});
+if(has("ranks"))(c.ranks||[]).forEach(r=>{h+='<div class="m-box"><div class="m-h">'+e(r.title||"서열")+'</div><p>'+r.items.map(x=>x.mine?'<b>'+e(x.label)+'</b>':e(x.label)).join(" › ")+'</p></div>';});
+if(has("relations")&&c.relations.length)h+='<div class="m-box"><div class="m-h">관계</div><p>'+c.relations.map(r=>e(r[0])+' — '+e(r[1])+' — '+e(r[2])).join("<br>")+'</p></div>';
+if(has("timeline")&&TL.rows.length)h+='<div class="m-box"><div class="m-h">'+e(TL.title||"타임라인")+'</div><ul>'+TL.rows.map(r=>'<li><b>'+e(r.time)+'</b> '+e(r.text)+'</li>').join("")+'</ul></div>';
+if(has("timetable")&&TT.rows.length)h+='<div class="m-box"><div class="m-h">'+e(TT.title||"시간표")+'</div><ul>'+TT.rows.map(r=>'<li><b>'+e(r.day+" "+r.time)+'</b> '+e(r.name)+(r.note?' · '+e(r.note):'')+'</li>').join("")+'</ul></div>';
+if(has("chat")&&CH.rows.length)h+='<div class="m-box"><div class="m-h">'+e(CH.title||"대화")+'</div><p>'+CH.rows.map(r=>(r.time?'<small>'+e(r.time)+'</small> ':'')+'<b>'+e(r.name)+'</b> '+e(r.text)).join("<br>")+'</p></div>';
+if(has("notices")&&c.notices.length)h+='<div class="m-box"><div class="m-h">주의사항</div><ul>'+c.notices.map(x=>'<li>'+e(x)+'</li>').join("")+'</ul></div>';
+if(has("secrets"))(c.secrets||[]).forEach(s=>{h+=sec(s.title,s.text);});
+if(has("images"))imgs.forEach(x=>{h+=pic(x.url,"m-img");});
+if(has("question")&&c.question)h+='<div class="m-q">'+e(c.question)+'</div>';
+if(has("start")&&c.start)h+='<div class="m-box m-start">'+L(c.start)+'</div>';
+return h;};`;
   const tail = `</script></body></html>`;
 
+  ZSC.studio.designHead = head;
+  ZSC.studio.designTail = tail;
   ZSC.studio.DESIGNS = [
+    // ------------------------------------------------------------------ 현대 로맨스
     {
       id: "film",
       name: "필름 표지",
-      genre: "로맨스 · 드라마",
+      genre: "현대 로맨스 · 드라마",
       author: "제타 스테이지",
-      desc: "필름 프레임 표지에 빛나는 제목, 해시태그 칩, 인물 카드",
-      swatch: ["#1a2133", "#7cb8ff", "#ff8fa3"],
+      desc: "필름 프레임 표지에 한 줄씩 나타나는 첫 장면, 인물 카드와 숨긴 속마음",
+      names: { title: "표지 제목", tagline: "표지 문구", hook: "첫 장면", tags: "해시태그 칩", image: "표지 사진", character: "인물 카드", text: "STORY 카드", question: "마지막 질문", start: "START 장면", secret: "숨긴 이야기" },
+      fields: { "title.sub": "표지 위 작은 글씨 (예: REC · 장소)", "image.url": "표지 배경 사진", "character.secret": "속마음 (독자가 눌러야 보여요)" },
       sample: [
         ["title", { text: "너에게만 늦는 사람", sub: "REC · YEONNAM-DONG" }],
-        ["tagline", { text: "십 년 지기 소꿉친구가\n오늘따라 내 연락만 늦게 본다." }],
+        ["hook", { lines: "십 년 지기 소꿉친구.\n하루 열 번 하던 연락이, 이번 달엔 세 번.\n그마저 내 메시지에만 답이 늦다.", quote: "바빴어. 너 말고 다른 사람들한테." }],
         ["tags", { text: "#소꿉친구 #10년지기 #숨긴짝사랑 #츤데레 #현대로맨스" }],
-        ["character", { name: "서이준", desc: "무심한 척하지만 네 일엔 제일 먼저 달려오는 사람.", info: "나이: 25\n직업: 타투이스트\n성격: 무뚝뚝함, 질투 많음, 다정함을 숨김" }],
+        ["image", {}],
+        ["character", { name: "서이준", epithet: "연남동 타투이스트", desc: "무심한 척하지만 네 일엔 제일 먼저 달려오는 사람.", rumor: "걔 손님한텐 엄청 친절해. 너한테만 저래.", info: "나이: 25\n성격: 무뚝뚝함, 질투 많음, 다정함을 숨김", secret: "답장이 늦는 건 바빠서가 아니다. 보내기 전에 몇 번이고 지우느라 그렇다." }],
         ["text", { title: "STORY", text: "같은 골목에서 자란 지 십 년. 네가 다른 사람과 웃는 걸 본 날부터 그의 답장이 조금씩 늦어지기 시작했다." }],
+        ["question", { text: "그가 지운 메시지에는 뭐라고 적혀 있었을까." }],
         ["start", { text: "비 오는 밤, 작업실 문을 두드리자 그가 우산도 없이 나왔다." }],
       ],
       html: head(`
-.cover{position:relative;padding:40px 30px 34px;text-align:center;color:#e8ebf2;border-radius:12px;background:linear-gradient(180deg,#1a2133,#141826 60%,#111318)}
+#app{color:#e6e9f2}
+.cover{position:relative;padding:40px 34px 34px;text-align:center;color:#e8ebf2;border-radius:12px;background:linear-gradient(180deg,#1a2133,#141826 60%,#111318)}
 .cover:before,.cover:after{content:"";position:absolute;top:14px;bottom:14px;width:14px;background:repeating-linear-gradient(#0b0e15 0 14px,transparent 14px 26px);border-radius:3px}
 .cover:before{left:8px}.cover:after{right:8px}
 .rec{font-size:12px;font-weight:700;letter-spacing:6px;color:#8b9bc4;margin-bottom:20px}
 h1{margin:0;font-size:clamp(30px,8vw,44px);font-weight:900;line-height:1.15;color:#fff}
 h1 b{display:block;color:#7cb8ff;text-shadow:0 0 18px rgba(124,184,255,.55)}
-.tag{margin:20px 0 0;font-size:15px;line-height:1.8;color:#c9cfdc}
+.hook{margin:22px 0 0;font-size:15px;line-height:1.9;color:#c9cfdc}
+.hook p{margin:0;opacity:0;transform:translateY(6px);transition:opacity .7s,transform .7s}.hook p.on{opacity:1;transform:none}
+.hook .q{margin-top:10px;color:#fff;font-weight:700;font-size:16px}
 .chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:20px}
 .chips span{padding:6px 13px;border:1px solid #33405e;border-radius:999px;font-size:13px;color:#d4dae8}
-.card{margin-top:12px;padding:22px 20px;border:1px solid #2b3550;border-radius:12px;background:#141826;color:#e6e9f2}
-.card h2{margin:0 0 10px;font-size:18px;font-weight:800;color:#7cb8ff;letter-spacing:1px}
-.card .name{font-size:20px;font-weight:800;margin-bottom:6px}.card p{margin:0;font-size:14.5px;line-height:1.9;color:#cfd5e3}
-.age{margin-top:8px;font-size:13px;font-weight:800;letter-spacing:4px;color:#ff8fa3}
+.card,.m-box{margin-top:12px;padding:22px 20px;border:1px solid #2b3550;border-radius:12px;background:#141826;color:#e6e9f2}
+.card h2,.m-h{margin:0 0 10px;font-size:15px;font-weight:800;color:#7cb8ff;letter-spacing:2px}
+.name{font-size:20px;font-weight:800}.ep{font-size:13px;color:#8b9bc4;margin:2px 0 8px}
+.card p,.m-box p,.m-box ul{margin:0;font-size:14.5px;line-height:1.9;color:#cfd5e3}.m-box ul{padding-left:18px}
+.age{margin-top:6px;font-size:13px;font-weight:800;letter-spacing:4px;color:#ff8fa3}
+.rumor{margin:12px 0 0;padding-left:12px;border-left:2px solid #ff8fa3;font-style:italic;color:#ffd2db!important}
+.ph{float:right;width:84px;height:84px;margin:0 0 8px 12px;border-radius:50%;object-fit:cover;border:2px solid #7cb8ff;--sil:#0b0e15;background:#26304a}
+.sec{margin-top:12px;border:1px solid #4a3a5e;border-radius:10px;background:#1a1626}
+.sec summary{display:flex;gap:8px;align-items:center;padding:11px 14px;font-size:13px;font-weight:700;color:#e3b8ff}
+.sec summary:before{content:"♡";font-size:14px}.sec .lk{margin-left:auto;font-size:12px;font-weight:400;color:#9d8bb0}
+.sec .sb{padding:0 14px 14px;font-size:14px;line-height:1.85;color:#f1e6ff}
 .start{background:linear-gradient(135deg,#1d2440,#141826)}.start p{color:#fff;font-style:italic}
+.shot,.m-img{display:block;width:100%;margin-top:12px;border-radius:12px}
+.m-q,.qq{margin-top:12px;padding:18px;border-radius:12px;text-align:center;font-size:15px;color:#fff;background:#141826;border:1px dashed #7cb8ff}
+.m-q:before,.qq:before{content:"? ";color:#7cb8ff;font-weight:900}
 `) + `
 const words=c.title.split(" ");const last=words.length>1?words.pop():"";
-let h='<div class="cover">'+(c.sub?'<div class="rec">'+e(c.sub)+'</div>':'')+'<h1>'+e(words.join(" "))+(last?'<b>'+e(last)+'</b>':'')+'</h1>';
-if(c.tagline)h+='<p class="tag">'+e(c.tagline)+'</p>';
+const bg=imgs[0]?' style="background:linear-gradient(180deg,rgba(17,19,24,.45),#111318 92%),url(&quot;'+src(imgs[0].url)+'&quot;) center/cover"':'';
+let h='<div class="cover"'+bg+'>'+(c.sub?'<div class="rec">'+e(c.sub)+'</div>':'')+'<h1>'+e(words.join(" "))+(last?'<b>'+e(last)+'</b>':'')+'</h1>';
+const hl=H.lines.length?H.lines:(c.tagline?c.tagline.split("\\n"):[]);
+if(hl.length||H.quote)h+='<div class="hook">'+hl.map(l=>'<p>'+e(l)+'</p>').join("")+(H.quote?'<p class="q">"'+e(H.quote)+'"</p>':'')+'</div>';
 if(c.tags.length)h+='<div class="chips">'+c.tags.map(t=>'<span>#'+e(t)+'</span>').join("")+'</div>';
 h+='</div>';
-c.characters.forEach(ch=>{const age=ch.info.find(([k])=>/나이|AGE/i.test(k));
-h+='<div class="card"><h2>PROFILE</h2><div class="name">'+e(ch.name)+'</div>'+(age?'<div class="age">AGE '+e(age[1])+'</div>':'')+
-'<p style="margin-top:10px">'+info({info:ch.info.filter(x=>x!==age)}).join(" · ")+'</p>'+(ch.traits.length?'<p>'+ch.traits.map(e).join(" · ")+'</p>':'')+(ch.desc?'<p style="margin-top:8px">'+e(ch.desc)+'</p>':'')+'</div>';});
-c.sections.forEach(s=>{h+='<div class="card"><h2>'+e(s.title||"STORY")+'</h2><p>'+e(s.text)+'</p></div>';});
-if(c.relations.length)h+='<div class="card"><h2>RELATION</h2><p>'+c.relations.map(r=>e(r[0])+' — '+e(r[1])+' — '+e(r[2])).join("<br>")+'</p></div>';
-if(c.start)h+='<div class="card start"><h2>START</h2><p>"'+e(c.start)+'"</p></div>';
-app.innerHTML=h;` + tail,
+c.characters.forEach(ch=>{const age=val(ch,/나이|AGE/i);
+h+='<div class="card">'+ph(ch.image,"ph")+'<h2>PROFILE</h2><div class="name">'+e(ch.name)+'</div>'+(ch.epithet?'<div class="ep">'+e(ch.epithet)+'</div>':'')+(age?'<div class="age">AGE '+e(age)+'</div>':'')+
+'<p style="margin-top:10px">'+info({info:others(ch,/나이|AGE/i)}).join(" · ")+'</p>'+(ch.traits.length?'<p>'+ch.traits.map(e).join(" · ")+'</p>':'')+(ch.desc?'<p style="margin-top:8px">'+e(ch.desc)+'</p>':'')+
+(ch.rumor?'<p class="rumor">"'+e(ch.rumor)+'"</p>':'')+(ch.secret?sec(ch.name+"의 속마음",ch.secret):'')+'</div>';});
+c.sections.forEach(s=>{h+='<div class="card"><h2>'+e(s.title||"STORY")+'</h2><p>'+L(s.text)+'</p></div>';});
+imgs.slice(1).forEach(x=>{h+=pic(x.url,"shot");});
+h+=misc(["sections","images","question","start"]);
+if(c.question)h+='<div class="qq">'+e(c.question)+'</div>';
+if(c.start)h+='<div class="card start"><h2>START</h2><p>"'+L(c.start)+'"</p></div>';
+app.innerHTML=h;
+const ps=[...app.querySelectorAll(".hook p")];ps.forEach((p,i)=>reduce?p.classList.add("on"):setTimeout(()=>p.classList.add("on"),300+i*650));` + tail,
     },
+
+    // ------------------------------------------------------------------ 에스퍼 (확정 시안)
     {
       id: "esper",
-      name: "프로필 카드",
-      genre: "헌터 · 에스퍼 · 현대판타지",
+      name: "관리국 단말기",
+      genre: "에스퍼 · 헌터 · 초능력",
       author: "제타 스테이지",
-      desc: "보라색 PROFILE · PERSONALITY · STORY 카드와 성격 칩",
-      swatch: ["#16151f", "#c4b5fd", "#5b4b8a"],
+      desc: "능력자 관리국 단말기 화면. 경보 띠, 등급 분포, 인물 파일, 안정도·적합률 게이지와 기밀 메모",
+      names: { title: "작품 제목", tagline: "경보 띠 문구", hook: "경보 문장", tags: "태그", rules: "관리 규정", ranks: "등급 분포", character: "인물 파일", secret: "기밀 메모", text: "관리국 기록", question: "마지막 질문", start: "현장 출동", image: "현장 사진" },
+      fields: { "title.sub": "단말 표시 (예: 능력자 관리국 · 단말 #K-0317)", "character.epithet": "코드네임", "character.info": "정보 (등급: S, 능력: 빛 조작, 안정도: 23, 적합률: 98.7 처럼 쓰면 게이지로 보여요)", "character.secret": "관리국 메모 · 기밀 (독자가 눌러야 보여요)", "character.rumor": "관리국에 도는 말", "ranks.items": "높은 등급부터 한 줄에 하나 (예: S: 0.01%)" },
       sample: [
-        ["title", { text: "S급 에스퍼의 비밀 연애", sub: "은월 길드 기록" }],
-        ["tagline", { text: "모두에게 다정한 S급 에스퍼가\n나한테만 연기를 그만둔다." }],
-        ["tags", { text: "#에스퍼 #가이드 #여우 #능글 #길드" }],
-        ["character", { name: "한도윤", desc: "웃는 얼굴로 선을 긋는 사람. 진심을 보이는 건 단 한 명뿐이다.", info: "키: 192cm\n등급: S급 에스퍼\n능력: 염력\n거주: 은월 길드 숙소 2층\n성격: 여우, 연기능숙, 일부에게만 진심" }],
-        ["text", { title: "STORY", text: "각성한 지 2년, 그는 늘 완벽한 미소를 지었다. 폭주 직전의 그를 가이딩한 날, 처음으로 그 미소가 무너졌다." }],
-        ["start", { text: "새벽 세 시, 긴급 가이딩 요청이 울렸다." }],
+        ["title", { text: "백야는 가이드를 거부했다", sub: "능력자 관리국 · 단말 #K-0317" }],
+        ["tagline", { text: "WARNING · 서울 3구역 게이트 발생" }],
+        ["hook", { lines: "S급 에스퍼 한 명이 현장에서 연락이 끊겼다.\n마지막 통신:", quote: "가이드 보내지 마. 아무도." }],
+        ["tags", { text: "#에스퍼 #가이드버스 #S급 #까칠공 #구원" }],
+        ["rules", { title: "관리 규정", items: "에스퍼는 능력을 쓸수록 정신이 불안정해진다.\n가이드만이 그 불안정을 가라앉힐 수 있다. 이를 가이딩이라 부른다.\n안정도 20% 아래는 폭주. 반경 2km가 즉시 통제된다." }],
+        ["ranks", { title: "등급 분포", items: "S: 0.01%\nA: 0.8%\nB: 6%\nC: 24%\nD~F: 69%", mine: "S" }],
+        ["character", { name: "서이결", epithet: "백야", info: "등급: S\n능력: 빛 조작\n소속: 관리국 특수대응 1팀\n폭주 이력: 2회 (마지막 4개월 전)\n안정도: 23", secret: "가이드 교체 7번째. 전원 3일 안에 사직했고, 사유는 모두 \"기억나지 않음\"." }],
+        ["character", { name: "당신", epithet: "신입 가이드", info: "등급: C\n적합률: 98.7" }],
+        ["secret", { title: "폭주 기록 · 2회", text: "1회 · 마포 게이트. 반경 1.2km 정전. 부상자 0명.\n2회 · 4개월 전. 기록 삭제됨. 삭제 승인자: 국장." }],
+        ["start", { text: "지금, 당신은 3구역으로 가는 차에 타고 있다. 무전 너머로 마지막 통신이 반복된다." }],
       ],
       html: head(`
-#app{display:flex;flex-direction:column;gap:12px;color:#e6e4ee}
-.hero{padding:30px 22px;border-radius:12px;text-align:center;background:radial-gradient(120% 90% at 50% 0%,#2a2145,#16151f 70%);border:1px solid #3a3456}
-.hero small{font-size:12px;letter-spacing:5px;color:#9d8fd1}.hero h1{margin:10px 0 0;font-size:clamp(26px,7vw,36px);font-weight:900;color:#fff}
-.hero p{margin:14px 0 0;line-height:1.8;color:#cfc9e6}
-.card{padding:22px 20px;border:1px solid #3a3456;border-radius:12px;background:#16151f}
-.card h2{margin:0 0 12px;font-size:20px;font-weight:800;color:#c4b5fd}.card p{margin:0;font-size:15px;line-height:1.9}
-.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
-.chips span{padding:6px 12px;border:1px solid #5b4b8a;border-radius:8px;background:#221d33;font-size:14px;font-weight:700;color:#e9e3ff}
-.who{font-size:22px;font-weight:900;margin-bottom:8px;color:#fff}
-.flip{cursor:pointer;transition:transform .25s}.flip:hover{transform:translateY(-2px)}.flip .back{display:none;margin-top:10px;color:#c4b5fd}.flip.on .back{display:block}
-.hint{font-size:12px;color:#8a82a8;margin-top:8px}
+#app{--line:#1d2a3a;--cy:#3be3ff;--am:#ffb23d;--red:#ff4d5e;--gold:#ffcc4d;--mut:#7f8ea3;--mono:"JetBrains Mono","D2Coding",ui-monospace,Menlo,Consolas,monospace;position:relative;color:#d8e3f0;background:#0b0f17;border:1px solid var(--line);border-radius:14px;overflow:hidden;font-size:15px;line-height:1.7}
+#app:after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px)}
+.alert{display:flex;align-items:center;gap:10px;padding:9px 16px;background:repeating-linear-gradient(135deg,rgba(255,77,94,.18) 0 12px,rgba(255,77,94,.08) 12px 24px);border-bottom:1px solid rgba(255,77,94,.5);color:#ffd0d5;font:600 12px/1.4 var(--mono);letter-spacing:.06em}
+.alert i{width:8px;height:8px;flex:none;border-radius:50%;background:var(--red);box-shadow:0 0 10px var(--red);animation:bl 1s steps(2) infinite}.alert b{margin-left:auto;color:#ff8a95;font-weight:600}
+@keyframes bl{50%{opacity:.2}}
+.hero{padding:26px 22px 20px;background:radial-gradient(ellipse at 80% 0%,rgba(59,227,255,.12),transparent 60%)}
+.sys{font:11px/1.6 var(--mono);color:var(--mut);letter-spacing:.12em}
+h1{margin:6px 0 14px;font-size:clamp(24px,6vw,30px);line-height:1.25;color:#fff}h1 em{font-style:normal;color:var(--cy);text-shadow:0 0 18px rgba(59,227,255,.45)}
+.hook{font:14px/1.9 var(--mono);color:#b9c7d8;min-height:1.9em}.hook .q{color:#fff;font-weight:600}
+.caret{display:inline-block;width:8px;height:1em;background:var(--cy);vertical-align:-2px;animation:bl .9s steps(2) infinite}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:16px}.chips span{font:11px/1 var(--mono);padding:6px 9px;border:1px solid var(--line);border-radius:999px;color:var(--mut)}
+.pn,.m-box{margin:0 16px 12px;border:1px solid var(--line);border-radius:10px;background:#0f1622}
+.ph{display:flex;align-items:center;gap:10px;padding:13px 14px;border-bottom:1px dashed var(--line)}
+.no{font:600 11px var(--mono);color:var(--cy);border:1px solid rgba(59,227,255,.4);border-radius:4px;padding:2px 6px}.ti,.m-h{font-weight:700;color:#fff;font-size:15px}
+.sub{font:11px var(--mono);color:var(--mut);margin-left:auto;text-align:right}
+.bd{padding:14px 16px 16px}.m-h{padding:13px 14px 0}.m-box p,.m-box ul{margin:0;padding:8px 16px 14px;font-size:14px}.m-box ul{padding-left:32px}
+.rules{margin:0;padding:0;list-style:none}
+.rules li{position:relative;padding:8px 0 8px 40px;border-bottom:1px solid rgba(29,42,58,.7)}.rules li:last-child{border:0}
+.rules li span{position:absolute;left:0;top:9px;font:600 11px var(--mono);color:var(--cy)}.rules .w{color:#ffd8a0}
+.rank{display:grid;grid-template-columns:40px 1fr 64px;gap:10px;align-items:center;margin:7px 0;font:12px var(--mono)}
+.rank .g{font-weight:700;font-size:14px;text-align:center}.rank .p{color:var(--mut);text-align:right}
+.bar{height:10px;background:#0a111b;border:1px solid var(--line);border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;width:0;transition:width 1.4s cubic-bezier(.2,.8,.2,1)}
+.hint{font:10px var(--mono);color:var(--mut);margin-top:6px}
+.file{display:grid;grid-template-columns:150px 1fr;gap:16px}
+.photo{position:relative;border-radius:8px;overflow:hidden;border:1px solid rgba(59,227,255,.5);aspect-ratio:5/6;background:#1a2230;--sil:#05070b}
+.photo img,.photo .sil{width:100%;height:100%;object-fit:cover;display:block}
+.photo:before,.photo:after{content:"";position:absolute;z-index:1;width:14px;height:14px;border:2px solid var(--cy)}
+.photo:before{top:4px;left:4px;border-right:0;border-bottom:0}.photo:after{bottom:4px;right:4px;border-left:0;border-top:0}
+.photo .tag{position:absolute;left:0;right:0;bottom:0;padding:4px 8px;background:linear-gradient(transparent,rgba(0,0,0,.85));font:10px var(--mono);color:var(--cy)}
+.grade{display:flex;align-items:baseline;gap:10px}.grade .big{font:800 56px/1 var(--mono);color:var(--gold);text-shadow:0 0 24px rgba(255,204,77,.5)}
+.grade .nm{font-size:20px;font-weight:800;color:#fff}.grade .cd{font:12px var(--mono);color:var(--mut)}
+.kv{display:grid;grid-template-columns:76px 1fr;gap:4px 10px;margin:10px 0;font-size:13px}.kv dt{font:11px/2 var(--mono);color:var(--mut)}.kv dd{margin:0}
+.desc{margin:8px 0 0;font-size:14px}.rumor{margin:8px 0 0;font-size:13px;color:#9fdcff;font-style:italic}
+.gauge .lab{display:flex;justify-content:space-between;font:11px var(--mono);color:var(--mut);margin:6px 0 4px}.gauge .lab b{color:var(--red)}
+.gauge .bar{height:12px}.gauge .bar i{background:linear-gradient(90deg,#ff2d45,#ff7a59);box-shadow:0 0 12px rgba(255,77,94,.7)}
+.gauge.ok .lab b{color:var(--cy)}.gauge.ok .bar i{background:linear-gradient(90deg,#1aa6c4,var(--cy));box-shadow:0 0 12px rgba(59,227,255,.5)}
+.ticks{display:flex;justify-content:space-between;font:9px var(--mono);color:#4c5a6d;margin-top:3px}
+.sec{margin:12px 16px 12px;border:1px solid rgba(255,178,61,.45);border-radius:8px;background:rgba(255,178,61,.05)}.bd .sec{margin:12px 0 0}
+.sec summary{display:flex;align-items:center;gap:8px;padding:10px 12px;font:600 12px var(--mono);color:var(--am);letter-spacing:.04em}
+.sec summary:before{content:"▶";font-size:9px;transition:transform .2s}.sec[open] summary:before{transform:rotate(90deg)}
+.sec .st:before{content:"■ "}.sec .lk{margin-left:auto;font-size:11px;color:#c9a46a;font-weight:400}
+.sec .sb{padding:10px 12px 12px;font-size:13px;color:#ffe2b8;border-top:1px dashed rgba(255,178,61,.3)}
+.match{display:grid;grid-template-columns:1fr 150px 1fr;align-items:center;gap:8px;text-align:center}
+.pp{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:13px}.pp small{font:10px var(--mono);color:var(--mut)}
+.pp .av{width:88px;height:88px;border-radius:50%;object-fit:cover;border:2px solid var(--cy);box-shadow:0 0 16px rgba(59,227,255,.35);background:#1a2230;--sil:#05070b}.pp.g .av{border-color:#b28cff}
+.ring{position:relative;width:150px;height:150px}.ring svg{transform:rotate(-90deg)}
+.ring .v{position:absolute;inset:0;display:grid;place-items:center;align-content:center}.ring .v b{font:800 28px/1 var(--mono);color:#fff}.ring .v span{font:10px var(--mono);color:var(--cy);margin-top:4px}
+.log{margin:0;padding:0;list-style:none;font:13px var(--mono)}.log li{padding:4px 0}.log b{color:var(--cy);margin-right:8px}
+.m-img,.shot{display:block;width:calc(100% - 32px);margin:0 16px 12px;border-radius:10px;border:1px solid var(--line)}
+.m-q,.qq{margin:0 16px 12px;padding:12px 14px;border-left:2px solid var(--am);background:rgba(255,178,61,.06);color:#ffe2b8;font-size:14px}
+.start,.m-start{margin:0 16px 18px;padding:16px;border-radius:10px;border:1px solid var(--cy);background:linear-gradient(135deg,rgba(59,227,255,.12),rgba(59,227,255,.02));display:flex;gap:14px;align-items:center}
+.start .ic{flex:none;font:700 11px var(--mono);color:#05222b;background:var(--cy);border-radius:6px;padding:8px 10px;white-space:nowrap;box-shadow:0 0 18px rgba(59,227,255,.5)}.start p{margin:0;color:#fff}
+.foot{padding:10px 16px;border-top:1px solid var(--line);font:10px var(--mono);color:#4c5a6d}
+@media(max-width:520px){.file{grid-template-columns:1fr}.photo{max-width:200px;width:100%;margin:0 auto}.match{grid-template-columns:1fr 1fr}.ring{grid-column:1/-1;order:-1;margin:0 auto}}
 `) + `
-let h='<div class="hero">'+(c.sub?'<small>'+e(c.sub)+'</small>':'')+'<h1>'+e(c.title)+'</h1>'+(c.tagline?'<p>'+e(c.tagline)+'</p>':'')+
-(c.tags.length?'<div class="chips" style="justify-content:center;margin:16px 0 0">'+c.tags.map(t=>'<span>#'+e(t)+'</span>').join("")+'</div>':'')+'</div>';
-c.characters.forEach(ch=>{
-h+='<div class="card"><h2>PROFILE</h2><div class="who">'+e(ch.name)+'</div><p>'+info(ch).join("<br>")+'</p></div>';
-if(ch.traits.length||ch.desc)h+='<div class="card flip"><h2>PERSONALITY</h2><div class="chips">'+ch.traits.map(t=>'<span>'+e(t)+'</span>').join("")+'</div>'+(ch.desc?'<div class="back">'+e(ch.desc)+'</div><div class="hint">눌러서 속마음 보기</div>':'')+'</div>';});
-c.sections.forEach(s=>{h+='<div class="card"><h2>'+e((s.title||"STORY").toUpperCase())+'</h2><p>'+e(s.text)+'</p></div>';});
-if(c.start)h+='<div class="card" style="background:linear-gradient(135deg,#231a3a,#16151f)"><h2>START</h2><p style="font-style:italic;color:#fff">"'+e(c.start)+'"</p></div>';
+const GR=/등급|GRADE/i,AB=/능력|ABILITY/i,ST=/안정도/,MT=/적합률|매칭/,SKIP=/등급|GRADE|능력|ABILITY|안정도|적합률|매칭/i;
+let n=0;const pn=(t,s,b)=>'<section class="pn"><div class="ph"><span class="no">'+String(++n).padStart(2,"0")+'</span><span class="ti">'+e(t)+'</span><span class="sub">'+e(s||"")+'</span></div><div class="bd">'+b+'</div></section>';
+const words=c.title.split(" ");const hi=words.length>2?1:words.length-1;
+let h='';if(c.tagline)h+='<div class="alert"><i></i><span>'+e(c.tagline.split("\\n")[0])+'</span><b class="clk"></b></div>';
+h+='<div class="hero">'+(c.sub?'<div class="sys">'+e(c.sub)+'</div>':'')+'<h1>'+words.map((w,i)=>i===hi?'<em>'+e(w)+'</em>':e(w)).join(" ")+'</h1><div class="hook"></div>'+
+(c.tags.length?'<div class="chips">'+c.tags.map(t=>'<span>#'+e(t)+'</span>').join("")+'</div>':'')+'</div>';
+(c.rules||[]).forEach(r=>{h+=pn(r.title||"관리 규정",r.items.length+"항",'<ul class="rules">'+r.items.map((x,i)=>'<li'+(/폭주|통제|금지|위험|즉시/.test(x)?' class="w"':'')+'><span>§'+String(i+1).padStart(2,"0")+'</span>'+e(x)+'</li>').join("")+'</ul>');});
+const COL=["#ffcc4d","#ff9f6b","#3be3ff","#5d8bb5","#3a4a5e","#2e3a4a"];
+(c.ranks||[]).forEach(r=>{const vs=r.items.map(x=>num(x.note));const mx=Math.max(1,...vs.filter(v=>v!=null));
+h+=pn(r.title||"등급 분포","",r.items.map((x,i)=>{const v=vs[i];const w=v==null?100-i*15:Math.max(v/mx*100,1.2);return '<div class="rank"><span class="g" style="color:'+(x.mine?"#ffcc4d":COL[i%COL.length])+'">'+e(x.label)+'</span><div class="bar"><i data-w="'+w+'" style="background:'+(x.mine?"#ffcc4d":COL[i%COL.length])+'"></i></div><span class="p">'+e(x.note)+'</span></div>';}).join("")+(vs.some(v=>v!=null)?'<div class="hint">막대는 가장 많은 등급 대비 인원</div>':''));});
+const gauge=(v,label,ok)=>'<div class="gauge'+(ok?' ok':'')+'"><div class="lab"><span>'+label+'</span><b data-count="'+v+'" data-d="0">0%</b></div><div class="bar"><i data-w="'+v+'"></i></div><div class="ticks"><span>0</span><span>폭주 20</span><span>50</span><span>100</span></div></div>';
+c.characters.forEach((ch,ci)=>{if(val(ch,MT)&&ci>0)return;const g=val(ch,GR);const big=(String(g).match(/^[A-Z][+]?/)||[g||"?"])[0];const st=num(val(ch,ST));const ab=val(ch,AB);
+h+=pn("인물 파일",(g?big+"-"+String(ci+1).padStart(2,"0")+" · ":"")+ch.name,'<div class="file"><div class="photo">'+ph(ch.image)+'<div class="tag">ID '+e((big||"X")+"-"+String(ci+1).padStart(2,"0"))+'</div></div><div><div class="grade"><span class="big">'+e(big)+'</span><div><div class="nm">'+e(ch.name)+'</div><div class="cd">'+(ch.epithet?'CODE 「'+e(ch.epithet)+'」':'')+(ab?' · '+e(ab):'')+'</div></div></div>'+
+'<dl class="kv">'+others(ch,SKIP).map(([k,v])=>'<dt>'+e(k)+'</dt><dd>'+e(v)+'</dd>').join("")+(ch.traits.length?'<dt>성격</dt><dd>'+ch.traits.map(e).join(", ")+'</dd>':'')+'</dl>'+(st!=null?gauge(Math.min(100,st),"정신 안정도",st>50):'')+
+(ch.desc?'<p class="desc">'+L(ch.desc)+'</p>':'')+(ch.rumor?'<p class="rumor">"'+e(ch.rumor)+'"</p>':'')+'</div></div>'+(ch.secret?sec("관리국 메모 · 기밀",ch.secret):''));});
+const mc=c.characters.find(ch=>val(ch,MT));
+if(mc&&c.characters.length>1){const a=c.characters[0]===mc?c.characters[1]:c.characters[0];const v=Math.min(100,num(val(mc,MT))||0);
+h+=pn("가이딩 매칭","측정 1회차",'<div class="match"><div class="pp">'+ph(a.image,"av")+'<b>'+e(a.name)+'</b><small>'+e(val(a,GR)?val(a,GR)+"급":"")+'</small></div><div class="ring"><svg width="150" height="150" viewBox="0 0 150 150"><circle cx="75" cy="75" r="62" fill="none" stroke="#132131" stroke-width="10"/><circle class="arc" cx="75" cy="75" r="62" fill="none" stroke="url(#zg)" stroke-width="10" stroke-linecap="round" stroke-dasharray="389.6" stroke-dashoffset="389.6" data-v="'+v+'"/><defs><linearGradient id="zg"><stop offset="0" stop-color="#3be3ff"/><stop offset="1" stop-color="#b28cff"/></linearGradient></defs></svg><div class="v"><b data-count="'+v+'" data-d="1">0%</b><span>적합률</span></div></div><div class="pp g">'+ph(mc.image,"av")+'<b>'+e(mc.name)+'</b><small>'+e([mc.epithet,val(mc,GR)?val(mc,GR)+"급":""].filter(Boolean).join(" · "))+'</small></div></div>'+(mc.desc?'<p class="desc" style="text-align:center">'+L(mc.desc)+'</p>':'')+(mc.secret?sec("측정 비고 · 대외비",mc.secret):''));}
+(c.secrets||[]).forEach(s=>{h+=sec(s.title,s.text);});
+c.sections.forEach(s=>{h+=pn(s.title||"관리국 기록","",'<p style="margin:0">'+L(s.text)+'</p>');});
+if(TL.rows.length)h+=pn(TL.title||"통신 기록","",'<ul class="log">'+TL.rows.map(r=>'<li><b>'+e(r.time)+'</b>'+e(r.text)+'</li>').join("")+'</ul>');
+if(CH.rows.length)h+=pn(CH.title||"무전","",'<ul class="log">'+CH.rows.map(r=>'<li><b>'+e(r.time)+'</b>'+e(r.name)+': '+e(r.text)+'</li>').join("")+'</ul>');
+imgs.forEach(x=>{h+=pic(x.url,"shot");});
+h+=misc(["rules","ranks","secrets","sections","timeline","chat","images","question","start"]);
+if(c.question)h+='<div class="qq">'+e(c.question)+'</div>';
+if(c.start)h+='<div class="start"><span class="ic">현장 출동</span><p>'+L(c.start)+'</p></div>';
+h+='<div class="foot">AWAKENED MANAGEMENT AGENCY · TERMINAL</div>';
 app.innerHTML=h;
-app.querySelectorAll(".flip").forEach(el=>el.addEventListener("click",()=>{el.classList.toggle("on");const t=el.querySelector(".hint");if(t)t.textContent=el.classList.contains("on")?"다시 누르면 접혀요":"눌러서 속마음 보기";}));` + tail,
+const clk=app.querySelector(".clk");const tick=()=>{if(clk)clk.textContent=new Date().toTimeString().slice(0,8);};tick();setInterval(tick,1000);
+const hook=app.querySelector(".hook");const lines=H.lines.map(t=>[t,""]).concat(H.quote?[['"'+H.quote+'"',"q"]]:[]);
+if(reduce||!lines.length)hook.innerHTML=lines.map(([t,k])=>'<div class="'+k+'">'+e(t)+'</div>').join("");
+else{let i=0,j=0,done="";(function step(){if(i>=lines.length){hook.innerHTML=done;return;}const [t,k]=lines[i];j++;hook.innerHTML=done+'<div class="'+k+'">'+e(t.slice(0,j))+'<span class="caret"></span></div>';if(j>=t.length){done+='<div class="'+k+'">'+e(t)+'</div>';i++;j=0;setTimeout(step,380);}else setTimeout(step,38);})();}
+requestAnimationFrame(()=>{app.querySelectorAll(".bar i[data-w]").forEach(b=>{b.style.width=b.dataset.w+"%";});app.querySelectorAll(".arc").forEach(a=>{a.style.transition="stroke-dashoffset 1.6s cubic-bezier(.2,.8,.2,1)";a.style.strokeDashoffset=389.6*(1-a.dataset.v/100);});});
+app.querySelectorAll("[data-count]").forEach(el=>{const v=+el.dataset.count,d=+el.dataset.d;if(reduce){el.textContent=v.toFixed(d)+"%";return;}const t0=performance.now();(function f(t){const k=Math.min(1,(t-t0)/1500),q=1-Math.pow(1-k,3);el.textContent=(v*q).toFixed(d)+"%";if(k<1)requestAnimationFrame(f);})(t0);});` + tail,
     },
+    // ------------------------------------------------------------------ 수인물
     {
-      id: "board",
-      name: "익명 게시판",
-      genre: "학원 · 캠퍼스",
+      id: "beast",
+      name: "수인 도감",
+      genre: "수인 · 판타지",
       author: "제타 스테이지",
-      desc: "캠퍼스 익명 게시판 글과 댓글로 보는 소개. 끝까지 읽으면 알림이 떠요",
-      swatch: ["#ffffff", "#e8473c", "#f4f4f6"],
+      desc: "크라프트지 도감. 관찰 노트, 먹이사슬 서열, 테이프로 붙인 사진과 습성 체크, 주의 스티커",
+      names: { title: "도감 제목", tagline: "학명 한 줄", hook: "첫 만남", tags: "태그", rules: "관찰 노트", ranks: "먹이사슬 서열", character: "도감 항목", secret: "주의 스티커", question: "마지막 질문", start: "시작", text: "기록", image: "서식지 사진" },
+      fields: { "title.sub": "도감 번호 (예: 수인 도감 No.042)", "character.epithet": "종족 (예: 회색늑대 수인)", "character.info": "정보 (귀: …, 꼬리: …, 습성: A / B / C 처럼)", "character.secret": "주의 스티커 (독자가 눌러야 보여요)", "character.rumor": "무리에서 도는 말" },
       sample: [
-        ["title", { text: "경영학과 과수석 아는 사람?", sub: "울림대 자유게시판" }],
-        ["tagline", { text: "이번에 과수석으로 들어온 1학년 있잖아. OT 때 아무하고도 말 안 하던데 원래 그런 거야?" }],
-        ["tags", { text: "#캠퍼스 #냉미녀 #철벽 #동기" }],
-        ["character", { name: "차예서", desc: "용건만 말해.", info: "학과: 경영학과 1학년\n키: 168cm\n성격: 도도함, 철벽, 은근 허당" }],
-        ["text", { title: "익명1", text: "사는 곳까지 묻는 건 좀 선 넘었다 ㅋㅋ" }],
-        ["start", { text: "단톡방 알림 · 차예서: 게시판에 제 얘기 쓴 사람, 누군지 압니다." }],
+        ["title", { text: "늑대는 토끼 구역에 산다", sub: "수인 도감 No.042" }],
+        ["tagline", { text: "Canis lupus · 회색늑대과" }],
+        ["hook", { lines: "비 오는 골목, 우산 아래로 회색 귀가 먼저 보였다.\n귀가 한 번, 내 쪽으로 돌아갔다.", quote: "…토끼 냄새가 나는데." }],
+        ["tags", { text: "#수인 #늑대 #토끼 #포식자와피식자 #동거" }],
+        ["rules", { title: "관찰 노트", items: "수인은 성인이 되면 시청에 종족을 등록해야 한다.\n맹수과 수인은 피식과 수인의 거주 구역에 밤 10시 이후 들어갈 수 없다.\n수인은 감정이 크게 흔들리면 귀와 꼬리를 숨기지 못한다." }],
+        ["ranks", { title: "먹이사슬 서열", items: "맹수과\n갯과\n조류\n초식과" }],
+        ["character", { name: "강태오", epithet: "회색늑대 수인", info: "귀: 한쪽 끝이 찢어짐\n꼬리: 기분 좋으면 본인도 모르게 흔들림\n습성: 밤에 잠을 못 잠 / 무리 밖 사람에게 냉정함 / 한 번 정한 사람은 끝까지 지킴", secret: "꼬리 만지지 말 것. 만지면 각인으로 간주된다." }],
+        ["character", { name: "당신", epithet: "토끼 수인", desc: "동물병원 야간 수의사." }],
+        ["question", { text: "무리를 떠난 늑대가, 왜 하필 피식과 구역에 집을 구했을까." }],
       ],
       html: head(`
-#app{border-radius:12px;overflow:hidden;background:#fff;color:#222}
-.bar{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid #eee;font-weight:800}.bar i{width:10px;height:10px;border-radius:50%;background:#e8473c}
-.post{padding:18px 16px;border-bottom:8px solid #f4f4f6}.who{display:flex;gap:10px;align-items:center;font-size:13px;color:#888}.ava{width:34px;height:34px;border-radius:8px;background:#ddd}
-.post h1{margin:14px 0 8px;font-size:19px;font-weight:800;color:#111}.post p{margin:0;font-size:15px;line-height:1.75;color:#333}
-.meta{display:flex;gap:12px;margin-top:14px;font-size:13px}.meta .l{color:#e8473c}.meta .c{color:#21a1c4}
-.tags{margin-top:10px;font-size:13px;color:#21a1c4}
-.cm{padding:12px 16px;border-bottom:1px solid #f0f0f0}.cm b{font-size:13px}.cm p{margin:4px 0 0;font-size:14px;line-height:1.6;color:#333}.cm small{color:#aaa;font-size:12px}
-.cm.sub{padding-left:36px;background:#fafafa}
-.toast{margin:14px;padding:14px 16px;border-radius:14px;background:#222;color:#fff;font-size:14px;line-height:1.6;opacity:0;transform:translateY(10px);transition:.5s}.toast.on{opacity:1;transform:none}
-.more{display:block;margin:12px auto;padding:8px 16px;border:1px solid #ddd;border-radius:999px;background:#fff;font:inherit;font-size:13px;cursor:pointer}
+#app{--ink:#3a2f22;--moss:#5b7b4a;--kraft:#e9dcc4;color:var(--ink);padding:28px clamp(16px,4vw,30px) 26px;border-radius:10px;background:radial-gradient(circle at 20% 10%,rgba(255,255,255,.35),transparent 40%),radial-gradient(circle at 80% 70%,rgba(91,123,74,.12),transparent 45%),var(--kraft);font-size:15px;line-height:1.75}
+.no{display:flex;align-items:center;gap:10px;font-size:12px;font-weight:800;letter-spacing:3px;color:var(--moss)}
+.no:after{content:"";flex:1;height:1px;background:var(--moss);opacity:.5}
+h1{margin:10px 0 2px;font-size:clamp(24px,6vw,32px);line-height:1.3}.lat{font-style:italic;color:#7a6a52;font-size:14px}
+.paw{margin:20px 0;text-align:center;letter-spacing:10px;color:rgba(58,47,34,.35);font-size:13px}
+.hook p{margin:0}.hook .q{margin-top:8px;font-weight:800;color:var(--moss)}
+.tg{margin-top:10px;font-size:13px;color:var(--moss)}
+.note{margin:18px 0;padding:16px 18px;background:rgba(255,255,255,.45);border:1px solid rgba(58,47,34,.2);border-radius:4px}
+.nh{font-weight:800;margin-bottom:6px;color:var(--moss)}.nh:before{content:"🐾 "}.note ul{margin:0;padding-left:18px}.note li{margin:4px 0;text-decoration:underline;text-decoration-color:rgba(91,123,74,.35);text-underline-offset:4px}
+.pyr{margin:18px 0;text-align:center}.pyr .ph{margin-bottom:8px}.pyr div{margin:4px auto;padding:6px 10px;font-size:13.5px;color:#fff;background:var(--moss);clip-path:polygon(6% 0,94% 0,100% 100%,0 100%)}
+.pyr .me{background:#b0553a}
+.sp{display:grid;grid-template-columns:150px 1fr;gap:18px;margin:22px 0;padding:18px;background:rgba(255,255,255,.4);border-radius:6px;border:1px solid rgba(58,47,34,.15)}
+.tape{position:relative;align-self:start;padding:6px;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.15);transform:rotate(-2deg)}
+.tape:before,.tape:after{content:"";position:absolute;width:50px;height:16px;background:rgba(240,230,180,.8);top:-8px}.tape:before{left:-10px;transform:rotate(-30deg)}.tape:after{right:-10px;transform:rotate(30deg)}
+.tape .pp{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;background:#cfc2a8;--sil:#3a2f22}
+.sp h2{margin:0;font-size:21px}.sp .sps{font-size:13px;color:var(--moss);font-weight:700}
+.sp table{width:100%;margin-top:8px;border-collapse:collapse;font-size:14px}.sp td{padding:5px 0;border-bottom:1px dashed rgba(58,47,34,.25);vertical-align:top}.sp td:first-child{width:56px;color:#7a6a52;font-size:12.5px}
+.hb{margin:0;padding:0;list-style:none}.hb li:before{content:"✓";display:inline-block;width:16px;height:16px;margin-right:6px;border-radius:50%;background:var(--moss);color:#fff;font-size:10px;text-align:center;line-height:16px}
+.sp p{margin:8px 0 0}.rumor{font-style:italic;color:#7a6a52}
+.sec{margin-top:10px}.sec summary{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:#ffd84a;color:#3a2f22;font-size:13px;font-weight:800;transform:rotate(-2deg);box-shadow:0 2px 0 rgba(0,0,0,.15)}
+.sec summary:before{content:"⚠"}.sec .lk{font-weight:400;font-size:11.5px;opacity:.75}
+.sec .sb{margin-top:8px;padding:10px 12px;border-left:3px solid #ffd84a;background:rgba(255,255,255,.55);font-size:14px}
+.m-box{margin:16px 0}.m-h{font-weight:800;color:var(--moss)}.m-box p,.m-box ul{margin:4px 0}.m-box ul{padding-left:18px}
+.m-img{display:block;width:100%;margin:16px 0;padding:6px;background:#fff;transform:rotate(.6deg)}
+.m-q{margin:20px 0 0;text-align:center;font-weight:800;font-size:16px}.m-q:before{content:"? ";color:var(--moss)}
+.m-start{font-style:italic}
+@media(max-width:480px){.sp{grid-template-columns:1fr}.tape{max-width:180px;margin:0 auto}}
 `) + `
-let n=0;const cm=(name,text,sub)=>'<div class="cm'+(sub?' sub':'')+'"><b>'+e(name)+'</b> <small>'+(++n)+'분 전</small><p>'+e(text)+'</p></div>';
-let h='<div class="bar"><i></i>'+e(c.sub||"자유게시판")+'</div><div class="post"><div class="who"><div class="ava"></div>익명 · 방금</div><h1>'+e(c.title)+'</h1><p>'+e(c.tagline)+'</p>'+
-(c.tags.length?'<div class="tags">'+c.tags.map(t=>'#'+e(t)).join(" ")+'</div>':'')+'<div class="meta"><span class="l">♥ 128</span><span class="c">💬 '+(c.characters.length+c.sections.length)+'</span></div></div>';
-let comments=[];c.sections.forEach((s,i)=>comments.push(cm(s.title||("익명"+(i+1)),s.text)));
-c.characters.forEach(ch=>{comments.push(cm("익명"+(comments.length+1),ch.name+"? "+info(ch).join(", ")));if(ch.desc)comments.push(cm(ch.name+" (글쓴이 아님)",ch.desc,true));});
-h+=comments.join("");if(c.start)h+='<div class="toast">🔔 '+e(c.start)+'</div>';
-app.innerHTML=h;
-const toast=app.querySelector(".toast");if(toast){const io=new IntersectionObserver(es=>es.forEach(x=>{if(x.isIntersecting)toast.classList.add("on");}));io.observe(toast);setTimeout(()=>toast.classList.add("on"),2500);}` + tail,
-    },
-    {
-      id: "casefile",
-      name: "사건 파일",
-      genre: "추리 · 미스터리",
-      author: "제타 스테이지",
-      desc: "기밀 도장이 찍힌 사건 파일. 용의자 카드를 눌러 진술을 열어요",
-      swatch: ["#d9c9a3", "#8b1e1e", "#2b2418"],
-      sample: [
-        ["title", { text: "눈 덮인 산장 살인사건", sub: "CASE FILE No.07" }],
-        ["tagline", { text: "폭설로 고립된 산장. 아침이 되자 주인이 서재에서 발견되었다." }],
-        ["tags", { text: "#추리 #클로즈드서클 #용의자4명" }],
-        ["character", { name: "윤재희", desc: "그날 밤엔 일찍 잤어요. 정말이에요.", info: "나이: 31\n직업: 변호사\n특징: 사건 전날 주인과 다툼" }],
-        ["character", { name: "민서후", desc: "서재 불은 자정까지 켜져 있었어요.", info: "나이: 24\n직업: 대학원생\n특징: 서재 열쇠를 가진 유일한 손님" }],
-        ["notice", { items: "범인은 처음부터 등장인물 중에 있어요\n단서는 대화로 물어봐야 나와요" }],
-        ["start", { text: "당신은 산장에 마지막으로 도착한 탐정이다." }],
-      ],
-      html: head(`
-#app{position:relative;padding:26px 20px;border-radius:12px;background:#d9c9a3;color:#2b2418;font-family:"Courier New","Nanum Gothic Coding",monospace}
-.stamp{position:absolute;top:18px;right:16px;padding:4px 10px;border:3px solid #8b1e1e;color:#8b1e1e;font-weight:900;letter-spacing:2px;transform:rotate(8deg);opacity:.85}
-small{letter-spacing:3px;font-weight:700}h1{margin:8px 0 12px;font-size:clamp(22px,6vw,30px);font-weight:900;line-height:1.3}
-.sum{padding:14px;border:1px dashed #7a6a4b;background:#e8dcbc;line-height:1.8;font-size:14.5px}
-h2{margin:22px 0 10px;font-size:15px;letter-spacing:2px;border-bottom:2px solid #2b2418;padding-bottom:4px}
-.sus{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
-.s{padding:12px;background:#f4ecd6;border:1px solid #b8a67e;box-shadow:2px 2px 0 #b8a67e;cursor:pointer;font-size:13.5px;line-height:1.7}
-.s b{display:block;font-size:16px;margin-bottom:4px}.s q{display:none;margin-top:8px;color:#8b1e1e;font-style:italic}.s.on q{display:block}
-.s em{display:block;margin-top:6px;font-size:11px;color:#7a6a4b;font-style:normal}
-ul{margin:0;padding-left:18px;line-height:1.9;font-size:14px}.go{margin-top:18px;padding:14px;background:#2b2418;color:#f4ecd6;line-height:1.7}
-.tags{margin-top:10px;font-size:12px;letter-spacing:1px}
-`) + `
-let h='<div class="stamp">CONFIDENTIAL</div>'+(c.sub?'<small>'+e(c.sub)+'</small>':'')+'<h1>'+e(c.title)+'</h1>'+(c.tagline?'<div class="sum">'+e(c.tagline)+'</div>':'')+
-(c.tags.length?'<div class="tags">'+c.tags.map(t=>'['+e(t)+']').join(" ")+'</div>':'');
-c.sections.forEach(s=>{h+='<h2>'+e(s.title||"사건 개요")+'</h2><div class="sum">'+e(s.text)+'</div>';});
-if(c.characters.length)h+='<h2>용의자</h2><div class="sus">'+c.characters.map(ch=>'<div class="s"><b>'+e(ch.name)+'</b>'+info(ch).join("<br>")+(ch.traits.length?'<br>'+ch.traits.map(e).join(", "):'')+(ch.desc?'<q>'+e(ch.desc)+'</q><em>▶ 눌러서 진술 보기</em>':'')+'</div>').join("")+'</div>';
-if(c.notices.length)h+='<h2>수사 규칙</h2><ul>'+c.notices.map(x=>'<li>'+e(x)+'</li>').join("")+'</ul>';
-if(c.start)h+='<div class="go">▶ '+e(c.start)+'</div>';
-app.innerHTML=h;app.querySelectorAll(".s").forEach(el=>el.addEventListener("click",()=>el.classList.toggle("on")));` + tail,
-    },
-    {
-      id: "scroll",
-      name: "양피지 연대기",
-      genre: "판타지 · 로판",
-      author: "제타 스테이지",
-      desc: "금장 테두리 양피지에 세계관을 장(章)으로 나눠 보여 줘요",
-      swatch: ["#f1e4c3", "#8a6a2a", "#3b2a14"],
-      sample: [
-        ["title", { text: "몰락한 기사와 적국의 성녀", sub: "에르시아 연대기 · 제1장" }],
-        ["tagline", { text: "멸망한 왕국의 마지막 기사가\n적국의 성녀를 지키게 되었다." }],
-        ["tags", { text: "#판타지 #기사 #성녀 #호위 #적에서연인" }],
-        ["text", { title: "세계", text: "다섯 왕국이 마력석을 두고 다투는 대륙. 백 년 전의 저주 이후, 마법은 피를 대가로만 쓸 수 있다." }],
-        ["character", { name: "레온 아르덴", desc: "맹세는 한 번뿐이다. 그게 적이라도.", info: "나이: 24\n소속: 몰락한 아르덴 기사단\n능력: 마력을 끊는 검술\n성격: 냉정함, 맹세에 집착" }],
-        ["relation", { rows: "레온 - 호위 - 성녀 세라" }],
-        ["start", { text: "국경의 눈보라 속, 성녀의 마차가 습격당했다." }],
-      ],
-      html: head(`
-#app{padding:30px 24px;border-radius:12px;background:radial-gradient(120% 100% at 50% 0%,#f6ecd2,#e9d8ae);color:#3b2a14;font-family:"Nanum Myeongjo","Noto Serif KR",serif;border:3px double #8a6a2a;box-shadow:inset 0 0 40px rgba(120,80,20,.25)}
-.top{text-align:center}.top small{letter-spacing:4px;color:#8a6a2a;font-size:12px}
-h1{margin:10px 0;font-size:clamp(24px,6.5vw,34px);font-weight:800;line-height:1.35}
-.orn{color:#8a6a2a;letter-spacing:6px;margin:10px 0}.lead{font-size:16px;line-height:1.9;font-style:italic}
-h2{margin:26px 0 8px;text-align:center;font-size:17px;color:#6b4f1d}h2:before,h2:after{content:" ✦ ";color:#b08d43}
-p{margin:0;line-height:1.95;font-size:15px}
-.ch{margin-top:12px;padding:16px;border:1px solid #b08d43;background:rgba(255,250,235,.55)}
-.ch b{font-size:18px}.ch .q{margin-top:8px;font-style:italic;color:#6b4f1d}.tags{text-align:center;color:#8a6a2a;font-size:13px;margin-top:6px}
-`) + `
-let h='<div class="top">'+(c.sub?'<small>'+e(c.sub)+'</small>':'')+'<h1>'+e(c.title)+'</h1><div class="orn">— ✦ —</div>'+(c.tagline?'<p class="lead">'+e(c.tagline)+'</p>':'')+
-(c.tags.length?'<div class="tags">'+c.tags.map(t=>'#'+e(t)).join(" ")+'</div>':'')+'</div>';
-c.sections.forEach((s,i)=>{h+='<h2>제'+(i+1)+'장 · '+e(s.title||"이야기")+'</h2><p>'+e(s.text)+'</p>';});
-if(c.characters.length){h+='<h2>인물</h2>';c.characters.forEach(ch=>{h+='<div class="ch"><b>'+e(ch.name)+'</b><p>'+info(ch).join(" · ")+(ch.traits.length?'<br>'+ch.traits.map(e).join(" · "):'')+'</p>'+(ch.desc?'<div class="q">“'+e(ch.desc)+'”</div>':'')+'</div>';});}
-if(c.relations.length)h+='<h2>맺어진 운명</h2><p style="text-align:center">'+c.relations.map(r=>e(r[0])+' ⟡ '+e(r[1])+' ⟡ '+e(r[2])).join("<br>")+'</p>';
-if(c.start)h+='<h2>서막</h2><p style="text-align:center;font-style:italic">'+e(c.start)+'</p>';
+let h=(c.sub?'<div class="no">'+e(c.sub)+'</div>':'')+'<h1>'+e(c.title)+'</h1>'+(c.tagline?'<div class="lat">'+L(c.tagline)+'</div>':'');
+if(H.lines.length||H.quote)h+='<div class="paw">🐾 🐾 🐾</div><div class="hook">'+H.lines.map(l=>'<p>'+e(l)+'</p>').join("")+(H.quote?'<p class="q">"'+e(H.quote)+'"</p>':'')+'</div>';
+if(c.tags.length)h+='<div class="tg">'+c.tags.map(t=>'#'+e(t)).join(" ")+'</div>';
+(c.rules||[]).forEach(r=>{h+='<div class="note"><div class="nh">'+e(r.title||"관찰 노트")+'</div><ul>'+r.items.map(x=>'<li>'+e(x)+'</li>').join("")+'</ul></div>';});
+(c.ranks||[]).forEach(r=>{const n=r.items.length;h+='<div class="pyr"><div class="nh" style="background:none;color:var(--moss);clip-path:none">'+e(r.title||"서열")+'</div>'+r.items.map((x,i)=>'<div class="'+(x.mine?'me':'')+'" style="width:'+(34+i*(60/Math.max(1,n-1)))+'%">'+e(x.label)+(x.note?' · '+e(x.note):'')+'</div>').join("")+'</div>';});
+c.characters.forEach(ch=>{const hb=val(ch,/습성/);const rows=others(ch,/습성/);
+h+='<div class="paw">🐾 🐾 🐾</div><div class="sp"><div class="tape">'+ph(ch.image,"pp")+'</div><div><h2>'+e(ch.name)+'</h2>'+(ch.epithet?'<div class="sps">'+e(ch.epithet)+'</div>':'')+
+'<table>'+rows.map(([k,v])=>'<tr><td>'+e(k)+'</td><td>'+e(v)+'</td></tr>').join("")+(hb?'<tr><td>습성</td><td><ul class="hb">'+hb.split(/\\s*\\/\\s*/).map(x=>'<li>'+e(x)+'</li>').join("")+'</ul></td></tr>':'')+(ch.traits.length?'<tr><td>성격</td><td>'+ch.traits.map(e).join(", ")+'</td></tr>':'')+'</table>'+
+(ch.desc?'<p>'+L(ch.desc)+'</p>':'')+(ch.rumor?'<p class="rumor">"'+e(ch.rumor)+'"</p>':'')+(ch.secret?sec("주의",ch.secret):'')+'</div></div>';});
+(c.secrets||[]).forEach(s=>{h+=sec(s.title||"주의",s.text);});
+h+=misc(["rules","ranks","secrets"]);
 app.innerHTML=h;` + tail,
     },
+
   ];
 })();

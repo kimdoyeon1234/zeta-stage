@@ -35,12 +35,11 @@ ZSC.editor = {
         <section class="zsc-ed-entry-row">
           <div class="flex shrink flex-col gap-1">
             <h4 class="${z.title}">AI로 꾸미기</h4>
-            <span class="${z.caption}">원하는 느낌을 적으면 AI가 소개를 게임 오프닝 같은 연출로 만들어요.</span>
+            <span class="${z.caption}">원하는 느낌을 적으면 AI가 소개글과 캐릭터를 함께 읽고 게임 오프닝 같은 연출로 만들어요.</span>
             <span class="${z.caption} zsc-ed-entry-status"></span>
           </div>
           <div class="zsc-ed-entry-actions">
-            <button type="button" class="${z.primary}" data-action="ai" data-section="intro">소개 꾸미기</button>
-            <button type="button" class="${z.secondary}" data-action="ai" data-section="character">캐릭터 꾸미기</button>
+            <button type="button" class="${z.primary}" data-action="ai">AI로 꾸미기</button>
             <button type="button" class="${z.secondary}" data-action="open">세부 편집</button>
           </div>
         </section>
@@ -52,14 +51,16 @@ ZSC.editor = {
       if (!button) return;
       if (button.dataset.action === "studio") ZSC.studio.open();
       if (button.dataset.action === "open") this.open();
-      if (button.dataset.action === "ai") this.openAi(card, button.dataset.section);
+      if (button.dataset.action === "ai") this.openAi(card);
     });
     this.updateEntryStatus(card);
   },
 
   // 처음 만든 "AI로 꾸미기"(원하는 느낌 → 연출)를 편집 화면에서 실행한다.
   // 원문은 독자용 소개 페이지 대신 편집 화면 오른쪽 미리보기에서 가져온다.
-  openAi(card, sectionId) {
+  // 소개글과 캐릭터를 따로 꾸미지 않고, 둘 다 읽어서 소개 자리에 연출 하나로 만든다. (작가가 두 번 하지 않게)
+  openAi(card) {
+    const sectionId = "intro";
     const preview = this.readPreviewText();
     const box = card.querySelector(".zsc-ed-ai-preview");
     ZSC.stage.openEditor({
@@ -68,8 +69,8 @@ ZSC.editor = {
       collect: () => ({
         section: sectionId,
         title: preview.title || ZSC.util.getPlotTitle(),
-        intro: preview.intro.slice(0, sectionId === "intro" ? 6000 : 2000),
-        characters: preview.characters.slice(0, sectionId === "character" ? 6000 : 3000),
+        intro: preview.intro.slice(0, 6000),
+        characters: preview.characters.slice(0, 6000),
         images: [...document.querySelectorAll("[data-preview-anchor] img, main img")]
           .map((img) => img.currentSrc || img.src)
           .filter((src, i, all) => src && src.startsWith("https://") && all.indexOf(src) === i)

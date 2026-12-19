@@ -84,11 +84,17 @@ const DESIGN_PROMPT = `당신은 AI 스토리 플랫폼 "제타"의 소개글 �
 데이터: 페이지에 window.ZS가 있고 ZS.content에 소개글 내용이 들어 있습니다.
 ZS.content = {
   title: 작품 제목, sub: 부제, tagline: 한 줄 소개, tags: ["태그", ...],
-  characters: [{ name, desc, info: [["라벨", "값"], ...], traits: ["성격", ...] }],
+  hook: { lines: ["첫 장면 짧은 줄", ...], quote: "결정적 대사" },
+  characters: [{ name, epithet: 수식어, desc, rumor: 남들이 하는 말, secret: 숨긴 이야기, info: [["라벨", "값"], ...], traits: ["성격", ...], image: 사진 주소 또는 "" }],
+  rules: [{ title, items: ["세계 규칙", ...] }], ranks: [{ title, items: [{ label, note, mine }] }],   // 세계 규칙, 서열·등급(mine은 강조할 칸)
+  secrets: [{ title, text }], question: 떡밥 질문,   // secrets와 인물 secret은 독자가 눌러야 펼쳐지게
+  timetable: { title, rows: [{ day, time, name, note }] }, timeline: { title, rows: [{ time, text }] }, chat: { title, rows: [{ time, name, text }] },
   relations: [["이름", "관계", "이름"], ...],
   sections: [{ title, text }],   // 세계관, 줄거리 같은 본문
-  start: 시작 상황, notices: ["주의사항", ...]
+  start: 시작 상황, notices: ["주의사항", ...],
+  images: [{ url, caption }, ...]   // 작가가 넣은 사진
 }
+사진은 <img src="...">로 그대로 씁니다. 인물 사진이 있으면 인물 카드에, images는 표지나 장면 사진으로 씁니다. 없으면 사진 자리를 만들지 않습니다.
 ZS.esc(문자열): HTML 이스케이프와 줄바꿈 처리. 데이터를 넣을 때 꼭 씁니다.
 
 규칙:
@@ -97,7 +103,9 @@ ZS.esc(문자열): HTML 이스케이프와 줄바꿈 처리. 데이터를 넣을
 - 비어 있는 항목(빈 배열, 빈 문자열)은 그 구역을 통째로 숨깁니다.
 - body는 margin 0, 배경 투명. 바깥 카드는 width:100%, border-radius:12px로 양옆 여백 없이 꽉 차게. 최대 너비를 정하지 않습니다. 높이는 내용만큼(100vh 금지).
 - 제타 다크 테마(#151516 주변)와 어울리는 색. 모바일 390px에서도 깨지지 않게.
-- 원하는 느낌을 디자인의 중심에 두고, 클릭하면 뒤집히거나 펼쳐지는 작은 상호작용을 하나 이상 넣습니다.
+- 원하는 느낌을 디자인의 중심에 두고, 그 장르의 물건(칙서, 단말기, 수첩, 앱 화면 등)처럼 보이게 그립니다.
+- 접는 칸(details)은 secrets와 인물 secret처럼 독자가 궁금해할 내용에만 씁니다. 나머지는 펼쳐 둡니다.
+- 사진이 없는 인물은 검은 실루엣으로 자리를 채웁니다.
 - 실제 서비스의 로고나 상표는 흉내 내지 않습니다.
 - alert, confirm, prompt, 새 창, 외부 서버 전송 금지.
 - 답변에는 \`\`\`html 코드 블록 하나만 출력합니다.`;
@@ -106,7 +114,8 @@ async function generateDesign({ vibe, content }) {
   const settings = await loadSettings();
   const prompt = [
     `# 원하는 느낌\n${vibe}`,
-    `# 미리보기에 쓸 예시 데이터 (구조 참고용. HTML에 글자를 직접 넣지 마세요)\n${JSON.stringify(content || {})}`,
+    // 내 컴퓨터에서 올린 사진(data URL)은 길어서 프롬프트에 넣지 않고 표시만 남긴다.
+    `# 미리보기에 쓸 예시 데이터 (구조 참고용. HTML에 글자를 직접 넣지 마세요)\n${JSON.stringify(content || {}, (k, v) => (typeof v === "string" && v.startsWith("data:") ? "(사진)" : v))}`,
   ].join("\n\n");
   const html = extractHtml(await callAI(settings, { system: DESIGN_PROMPT, prompt }));
   if (!/<html|<body|<div/i.test(html)) {

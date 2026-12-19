@@ -10,7 +10,9 @@
   // Creator Studio 디자인 템플릿이 쓰는 소개글 내용. (블록 편집기 또는 작품 설명에서 읽어 온 값)
   // { title, sub, tagline, tags[], characters[{ name, desc, info[[라벨,값]], traits[] }], relations[[이름,관계,이름]],
   //   sections[{ title, text }], start, notices[] }
-  ZS.content = Object.assign({ title: "", sub: "", tagline: "", tags: [], characters: [], relations: [], sections: [], start: "", notices: [] },
+  ZS.content = Object.assign({ title: "", sub: "", tagline: "", tags: [], characters: [], relations: [], sections: [], start: "", notices: [], images: [],
+    hook: { lines: [], quote: "" }, rules: [], ranks: [], secrets: [], question: "",
+    timetable: { title: "", rows: [] }, timeline: { title: "", rows: [] }, chat: { title: "", rows: [] } },
     (window.ZS_DATA && window.ZS_DATA.content) || {});
   // 템플릿에서 글자를 HTML에 넣을 때 쓰는 이스케이프. 줄바꿈은 <br>로 바꾼다.
   ZS.esc = (text) => String(text == null ? "" : text)

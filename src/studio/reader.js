@@ -29,6 +29,7 @@ ZSC.reader = {
     wrap.querySelector(".zsc-design-name").textContent = `디자인 · ${design.name}`;
     // 숨기기 전에 읽는다. 숨긴 뒤에는 innerText가 줄바꿈(<br>)을 잃는다.
     const content = ZSC.studio.fromRendered(original);
+    if (design.colors) content.theme = ZSC.studio.decodeTheme(original.textContent) || ZSC.studio.presetTheme(design.colors[0]);
     original.before(wrap);
     this.hide(original, true);
 
