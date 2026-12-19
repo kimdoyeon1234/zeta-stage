@@ -31,6 +31,7 @@
       ],
       "js": [
         "src/common.js",
+        "src/profile.js",
         "src/stage.js",
         "src/content.js"
       ],
