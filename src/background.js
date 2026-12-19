@@ -2,7 +2,7 @@
 // 제타 페이지에서 "연출 만들기" 요청이 오면 AI(Gemini 또는 Claude)를 불러 HTML을 만든다.
 //    API 키를 제타 페이지 쪽 코드에 두지 않으려고, 호출은 여기서만 한다.
 
-importScripts("profile-extract.js"); // 캐릭터 설정 구조화
+importScripts("profile-extract.js", "scene/shared.js", "scene/engine.js"); // 캐릭터 설정 구조화, 대화 장면
 
 
 const SYSTEM_PROMPT = `당신은 AI 스토리 플랫폼 "제타"의 플롯 소개를 인터랙티브 웹 페이지로 연출하는 디자이너 겸 프론트엔드 개발자입니다.
@@ -289,6 +289,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       .then((html) => sendResponse({ ok: true, html }))
       .catch((error) => sendResponse({ ok: false, error: error.message }));
     return true; // 비동기로 응답한다는 표시
+  }
+
+  if (message.type === "scene-classify") {
+    classifyScene(message.payload)
+      .then((result) => sendResponse({ ok: true, ...result }))
+      .catch((error) => sendResponse({ ok: false, error: error.message }));
+    return true;
+  }
+
+  // 편집 화면이나 설정 팝업에서 "장면 설정 열기"를 누르면 새 탭으로 연다.
+  if (message.type === "open-scene-setup") {
+    chrome.tabs.create({ url: chrome.runtime.getURL("scene-setup.html") });
+    return false;
   }
 
   if (message.type === "generate-design") {
