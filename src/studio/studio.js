@@ -22,6 +22,7 @@ Object.assign(ZSC.studio, {
     const first = this.DESIGNS.find((d) => d.kind === "basic") || this.DESIGNS[0];
     if (!state) state = { design: first.id, tokens: ZSC.studio.defaultTokens(), blocks: this.compositionBlocks(first) };
     state.base = written;
+    state.blocks.forEach((b) => { if (b.image) b.image = this.fullImage(b.image); if (b.url) b.url = this.fullImage(b.url); });
     const view = { mode: state.design ? "design" : "plain", width: 640 };
     const esc = ZSC.util.escape;
     const modal = document.createElement("div");
@@ -374,6 +375,7 @@ Object.assign(ZSC.studio, {
     const tokens = (saved && saved.tokens) || ZSC.studio.defaultTokens();
     const structured = c.title || c.sections.length || c.characters.length || c.rules.length;
     let blocks = structured ? this.contentToBlocks(c, this.decodeOrder(text)) : [this.newBlock("text", { title: "", text: String(text).replace(/[\u200b\u200c\u2060\u2063]/g, "").trim() })];
+    blocks.forEach((b) => { if (b.image) b.image = this.fullImage(b.image); if (b.url) b.url = this.fullImage(b.url); });
     // 내 컴퓨터에서 올린 인물 사진은 소개글 글자에 없으니, 임시 저장본에서 이름이 같은 인물의 사진을 가져온다.
     const oldChars = ((saved && saved.blocks) || []).filter((b) => b.type === "character" && b.image);
     blocks.forEach((b) => {
@@ -498,20 +500,20 @@ Object.assign(ZSC.studio, {
     thumb.innerHTML = /^https?:\/\//.test(value || "") ? `<img src="${ZSC.util.escape(value)}" alt="">` : "사진 없음";
   },
 
-  // 사진 파일을 긴 변 900px 이하 JPEG로 줄여 data URL로 만든다. (저장 공간과 미리보기 속도 때문)
+  // 사진 파일을 긴 변 1600px 이하 JPEG로 줄여 data URL로 만든다. (저장 공간과 미리보기 속도 때문)
   readImage(file) {
     return new Promise((resolve, reject) => {
       if (!/^image\//.test(file.type)) { reject(new Error("사진 파일만 올릴 수 있어요.")); return; }
       const url = URL.createObjectURL(file);
       const img = new Image();
       img.onload = () => {
-        const scale = Math.min(1, 900 / Math.max(img.width, img.height));
+        const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
         const canvas = document.createElement("canvas");
         canvas.width = Math.round(img.width * scale);
         canvas.height = Math.round(img.height * scale);
         canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
         URL.revokeObjectURL(url);
-        resolve(canvas.toDataURL("image/jpeg", 0.85));
+        resolve(canvas.toDataURL("image/jpeg", 0.92));
       };
       img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("사진을 읽지 못했어요.")); };
       img.src = url;
@@ -619,7 +621,7 @@ Object.assign(ZSC.studio, {
       const alt = img ? (img.getAttribute("alt") || "").replace(/^Profile image of\s*/i, "").trim() : "";
       const lines = el.innerText.split("\n").map((x) => x.trim()).filter(Boolean);
       const name = alt && alt !== "null" ? alt : lines[0] || "";
-      const src = img ? img.currentSrc || img.src : "";
+      const src = img ? this.fullImage(img.currentSrc || img.src) : "";
       const field = document.querySelector(`textarea[name="about.characters.${i}.description"]`);
       const cur = byIndex[i] || (byIndex[i] = { name: "", desc: "", image: "" });
       if (!cur.name) cur.name = name;
