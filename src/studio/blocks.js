@@ -48,9 +48,10 @@ ZSC.studio.BLOCKS = {
   },
   character: {
     name: "인물 카드",
-    fields: [["name", "이름"], ["desc", "한두 줄 설명 (선택)", "area"], ["info", "정보 (한 줄에 하나, 라벨: 값)", "area"]],
+    fields: [["name", "이름"], ["image", "사진 (선택)", "image"], ["desc", "한두 줄 설명 (선택)", "area"], ["info", "정보 (한 줄에 하나, 라벨: 값)", "area"]],
     md: (b, t) => [
       `### ${ZSC.studio.mark(t)}${b.name}`,
+      ZSC.studio.imageMd(b.image, b.name),
       b.desc || "",
       ZSC.studio.lines(ZSC.studio.pairs(b.info).map(([k, v]) => `◇ ${ZSC.studio.labelText(k, t)} ┊ ${v}`)),
     ],
@@ -86,9 +87,10 @@ ZSC.studio.BLOCKS = {
   },
   image: {
     name: "이미지",
-    // 제타는 소개글 이미지를 본문과 따로 업로드해 저장한다. 여기서는 위치만 표시하고, 주소를 적은 경우에만 마크다운으로 넣는다.
-    fields: [["url", "이미지 주소 (비우면 넣은 뒤 제타의 이미지 추가로 올려 주세요)"]],
-    md: (b) => [b.url ? `![](${b.url})` : ""],
+    // 내 컴퓨터의 사진을 올리거나 이미지 주소를 붙여 넣는다.
+    // 올린 사진은 미리보기와 디자인에서 바로 보이고, 제타 마크다운에는 인터넷 주소(https)인 사진만 들어간다.
+    fields: [["url", "사진", "image"], ["caption", "설명 (선택)"]],
+    md: (b) => [ZSC.studio.imageMd(b.url, b.caption)],
   },
   free: {
     name: "자유 마크다운",
@@ -122,6 +124,10 @@ Object.assign(ZSC.studio, {
     });
   },
 
+  // 인터넷 주소인 사진만 마크다운에 넣는다. 내 컴퓨터에서 올린 사진(data:)은 제타 글자 수를 넘기므로 넣지 않는다.
+  imageMd(url, alt) { return /^https?:\/\//.test(url || "") ? `![${String(alt || "").replace(/[\[\]]/g, "")}](${url})` : ""; },
+  isLocalImage(url) { return /^data:image\//.test(url || ""); },
+
   newBlock(type, data) { return Object.assign({ id: Math.random().toString(36).slice(2, 9), type }, data || {}); },
 
   // 블록 + 토큰 → 제타 소개글 마크다운
@@ -140,13 +146,14 @@ Object.assign(ZSC.studio, {
   check(md, blocks) {
     const warnings = [];
     const chars = md.length;
-    const images = (md.match(/!\[[^\]]*\]\([^)]+\)/g) || []).length;
+    const images = (md.match(/!\[[^\]]*\]\([^)]+\)/g) || []).length
+      + (blocks || []).filter((b) => ZSC.studio.isLocalImage(b.type === "image" ? b.url : b.image)).length;
     if (chars > ZSC.studio.LIMITS.chars) warnings.push(`글자 수가 ${chars.toLocaleString()}자예요. 제타 소개글은 1만 자까지예요.`);
     if (images > ZSC.studio.LIMITS.images) warnings.push(`이미지가 ${images}장이에요. 제타 소개글은 5장까지예요.`);
     if (/^\s*\|.*\|\s*$/m.test(md) && /^\s*\|?\s*:?-{3,}/m.test(md)) warnings.push("표 문법은 제타에서 지원되는지 확인되지 않았어요. 그대로 보일 수 있어요.");
     if (/<[a-z][^>]*>/i.test(md)) warnings.push("HTML 태그는 제타 소개글에서 글자 그대로 보여요.");
-    const emptyImages = (blocks || []).filter((b) => b.type === "image" && !b.url).length;
-    if (emptyImages) warnings.push(`주소가 빈 이미지 자리 ${emptyImages}개는 넣은 뒤 제타 편집기에서 직접 추가해 주세요.`);
+    const local = (blocks || []).filter((b) => ZSC.studio.isLocalImage(b.type === "image" ? b.url : b.image)).length;
+    if (local) warnings.push(`내 컴퓨터에서 올린 사진 ${local}장은 디자인에만 보여요. 일반 독자에게도 보이려면 소개글에 넣을 때 제타 이미지로 함께 올려요.`);
     return { chars, images, warnings };
   },
 });
