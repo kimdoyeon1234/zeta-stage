@@ -21,8 +21,8 @@
 3. 오른쪽 위 **개발자 모드**를 켜요
 4. **압축해제된 확장 프로그램을 로드합니다**를 누르고, `manifest.json`이 있는 폴더를 골라요
 5. 크롬 툴바의 확장 프로그램 아이콘을 눌러 AI와 API 키를 저장해요
-   - **Gemini (기본, 무료 사용량 있음):** [Google AI Studio](https://aistudio.google.com)에서 "Get API key"로 발급
-   - **Claude:** [console.anthropic.com](https://console.anthropic.com)에서 발급
+   - **Claude (기본):** [console.anthropic.com](https://console.anthropic.com) → API Keys에서 발급
+   - **Gemini (선택, 무료 사용량 있음):** [Google AI Studio](https://aistudio.google.com)에서 "Get API key"로 발급
 
 ## 사용 방법
 
@@ -51,4 +51,4 @@ options.html/js     API 키 설정 화면
 
 ## 기술
 
-순수 JavaScript, Chrome Extension Manifest V3, Gemini API (기본) 또는 Claude API. 빌드 도구 없이 바로 로드할 수 있어요.
+순수 JavaScript, Chrome Extension Manifest V3, Claude API (`claude-opus-5-5`, 기본) 또는 Gemini API. 빌드 도구 없이 바로 로드할 수 있어요.

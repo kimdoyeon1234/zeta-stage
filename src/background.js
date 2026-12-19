@@ -44,14 +44,14 @@ function extractHtml(text) {
 }
 
 // 설정에서 고른 AI로 연출 HTML을 만든다.
-// 기본은 무료 사용량이 있는 Gemini, 원하면 Claude로 바꿀 수 있다.
+// 기본은 Claude, 설정에서 Gemini로 바꿀 수 있다.
 async function generateStage(payload) {
   const settings = await chrome.storage.local.get(["provider", "apiKey", "geminiModel"]);
   if (!settings.apiKey) {
     throw new Error("API 키가 없어요. 확장 프로그램 아이콘을 눌러 API 키를 먼저 저장해 주세요.");
   }
   const userPrompt = buildUserPrompt(payload);
-  const text = settings.provider === "claude"
+  const text = settings.provider !== "gemini"
     ? await callClaude(settings.apiKey, userPrompt)
     : await callGeminiWithRetry(settings.apiKey, settings.geminiModel || DEFAULT_GEMINI_MODEL, userPrompt);
 
