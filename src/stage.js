@@ -31,6 +31,20 @@ ZSC.stage = {
     },
   },
 
+  // 작가가 편집기에서 정한 설정(캐릭터 이미지, 눈 위치, 날씨, 소리 등). 편집기가 없으면 빈 객체.
+  configKey() {
+    return "stagecfg:" + ZSC.util.getPlotId();
+  },
+
+  // sandbox 안 연출 키트(ZS.data)로 넘길 재료 데이터
+  async kitData() {
+    return {
+      profile: await ZSC.profile.load(),
+      config: await ZSC.util.get(this.configKey(), {}),
+      user: { height: await ZSC.util.get("userHeight", 165) },
+    };
+  },
+
   storageKey(sectionId) {
     // 처음 만든 소개 연출과 호환되도록 소개는 예전 키를 그대로 쓴다.
     const suffix = sectionId === "intro" ? "" : ":" + sectionId;
@@ -199,7 +213,18 @@ ZSC.stage = {
       errorBox.hidden = true;
 
       const content = contentInput.value.trim();
-      const payload = { ...this.collectSource(ctx), vibe, content, options };
+      // 연출 키트가 쓸 캐릭터 정보가 없으면 먼저 정리한다.
+      if (!(await ZSC.profile.load())) {
+        goButton.textContent = "캐릭터 정보 정리하는 중… (30초쯤)";
+        try {
+          await ZSC.profile.extract();
+        } catch (error) {
+          // 정리에 실패해도 연출은 원문만으로 만들 수 있으니 계속 진행한다.
+        }
+        goButton.textContent = "만드는 중… (1~2분, 붐비면 자동으로 다시 시도해요)";
+      }
+      const { profile, config } = await this.kitData();
+      const payload = { ...this.collectSource(ctx), vibe, content, options, profile, config };
       const result = await chrome.runtime.sendMessage({ type: "generate-stage", payload });
 
       if (!result || !result.ok) {
@@ -216,7 +241,8 @@ ZSC.stage = {
   },
 
   // 격리된 sandbox.html을 iframe으로 띄우고, 준비되면 HTML을 보낸다.
-  show(ctx, html) {
+  async show(ctx, html) {
+    const data = await this.kitData();
     ctx.html = html;
     ctx.frameBox.innerHTML = "";
     const frame = document.createElement("iframe");
@@ -227,7 +253,7 @@ ZSC.stage = {
     const onMessage = (event) => {
       if (event.source !== frame.contentWindow) return;
       if (event.data.type === "zsc-ready") {
-        frame.contentWindow.postMessage({ type: "zsc-render", html }, "*");
+        frame.contentWindow.postMessage({ type: "zsc-render", html, data }, "*");
       }
       if (event.data.type === "zsc-height") {
         // 너무 길어지는 것을 막기 위해 최대 높이를 둔다.
