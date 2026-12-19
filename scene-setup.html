@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>대화 장면 설정 · 제타 스테이지</title>
+  <link rel="stylesheet" href="src/scene/setup.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>대화 장면 설정</h1>
+      <p>캐릭터의 표정 이미지와 장소 배경을 등록하면, 대화 중 AI가 고른 표정과 장소에 맞춰 캐릭터 프로필 사진이 바뀌어요. 표정 이미지의 배경은 이 컴퓨터 안에서 자동으로 떼어 내요.</p>
+    </header>
+
+    <section class="card">
+      <h2>캐릭터</h2>
+      <p class="hint">제타 대화창에 나오는 캐릭터 이름을 그대로 적어 주세요.</p>
+      <div class="row">
+        <select id="charSelect"></select>
+        <input id="charName" placeholder="새 캐릭터 이름">
+        <button id="addChar" class="btn">추가</button>
+        <button id="removeChar" class="btn ghost">이 캐릭터 지우기</button>
+      </div>
+    </section>
+
+    <div id="editor" hidden>
+      <section class="card">
+        <h2>표정 <span class="hint" id="emoCount"></span></h2>
+        <p class="hint">칸을 눌러 이미지를 올리세요. 같은 구도의 상반신 이미지가 가장 자연스러워요. 배경이 잘못 지워지면 "원본 그대로"를 눌러 주세요.</p>
+        <div id="emotions" class="grid"></div>
+      </section>
+
+      <section class="card">
+        <h2>장소 배경</h2>
+        <p class="hint">장소 이름은 대화에 나올 만한 말로 적어 주세요. 예) 강의실, 밤 정원, 카페</p>
+        <div class="row">
+          <input id="placeLabel" placeholder="장소 이름">
+          <button id="addPlace" class="btn">배경 이미지 올리기</button>
+        </div>
+        <div id="places" class="grid places"></div>
+      </section>
+
+      <section class="card">
+        <h2>미리보기</h2>
+        <div class="preview">
+          <div class="row col">
+            <label>표정<select id="pvEmotion"></select></label>
+            <label>장소<select id="pvPlace"></select></label>
+            <p class="hint">대화창에서는 이 그림이 캐릭터 대사 옆 프로필 사진 자리에 들어가요.</p>
+          </div>
+          <canvas id="pvCanvas" width="600" height="800"></canvas>
+          <div class="chat-mock">
+            <div class="face"><img id="pvFace" alt=""></div>
+            <div class="bubble"><b id="pvName"></b><p>대화창에서 보이는 크기예요.</p></div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2>장면 팩</h2>
+      <p class="hint">서버가 없어서 파일로 주고받아요. 작가가 내보낸 팩을 독자가 가져오면 같은 표정과 배경으로 대화할 수 있어요.</p>
+      <div class="row">
+        <button id="exportPack" class="btn">내보내기</button>
+        <button id="importPack" class="btn ghost">가져오기</button>
+      </div>
+      <p id="msg" class="msg"></p>
+    </section>
+  </main>
+  <input id="file" type="file" accept="image/*" hidden>
+  <input id="packFile" type="file" accept=".json,application/json" hidden>
+  <script src="src/scene/shared.js"></script>
+  <script type="module" src="src/scene/setup.js"></script>
+</body>
+</html>
