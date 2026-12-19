@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>제타 스테이지 설정</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #1a1a1a; color: #eee; margin: 0; padding: 20px; min-width: 340px; }
+    h1 { font-size: 18px; margin: 0 0 4px; }
+    p { color: #aaa; font-size: 13px; margin: 0 0 12px; }
+    label { display: block; font-size: 13px; margin: 12px 0 4px; }
+    input, select { width: 100%; box-sizing: border-box; padding: 8px; border-radius: 8px; border: 1px solid #444; background: #111; color: #eee; }
+    a { color: #b48cff; }
+    button { margin-top: 14px; padding: 8px 16px; border-radius: 999px; border: 0; background: #7b3ff2; color: #fff; cursor: pointer; }
+    #status { font-size: 13px; color: #8f8; margin-left: 8px; }
+  </style>
+</head>
+<body>
+  <h1>제타 스테이지 설정</h1>
+  <p>키는 이 컴퓨터의 크롬 안에만 저장돼요.</p>
+
+  <label for="provider">AI 선택</label>
+  <select id="provider">
+    <option value="gemini">Gemini (무료 사용량 있음)</option>
+    <option value="claude">Claude</option>
+  </select>
+
+  <label for="apiKey">API 키</label>
+  <input id="apiKey" type="password" placeholder="키를 붙여 넣으세요" autocomplete="off">
+  <p id="keyHelp"></p>
+
+  <div id="geminiBox">
+    <label for="geminiModel">Gemini 모델 이름</label>
+    <input id="geminiModel" placeholder="gemini-3.5-flash-lite">
+    <p>무료로 쓸 수 있는 모델은 <a href="https://aistudio.google.com" target="_blank">Google AI Studio</a>에서 확인할 수 있어요.</p>
+  </div>
+
+  <button id="save">저장</button><span id="status"></span>
+  <script src="options.js"></script>
+</body>
+</html>

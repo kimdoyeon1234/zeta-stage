@@ -1,0 +1,58 @@
+{
+  "manifest_version": 3,
+  "name": "제타 스테이지",
+  "version": "1.0.0",
+  "description": "제작자가 원하는 분위기를 적으면 AI가 플롯 소개를 인터랙티브 연출 페이지로 만들어 주는 확장 프로그램",
+  "permissions": [
+    "storage",
+    "unlimitedStorage"
+  ],
+  "host_permissions": [
+    "https://generativelanguage.googleapis.com/*",
+    "https://api.anthropic.com/*"
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "options_page": "options.html",
+  "action": {
+    "default_title": "제타 스테이지 설정",
+    "default_popup": "options.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://zeta-ai.io/*"
+      ],
+      "js": [
+        "src/common.js",
+        "src/stage.js",
+        "src/content.js"
+      ],
+      "css": [
+        "src/page.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "sandbox": {
+    "pages": [
+      "sandbox.html"
+    ]
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "sandbox.html"
+      ],
+      "matches": [
+        "https://zeta-ai.io/*"
+      ]
+    }
+  ]
+}

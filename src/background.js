@@ -1,0 +1,132 @@
+// 백그라운드 서비스 워커.
+// 제타 페이지에서 "연출 만들기" 요청이 오면 AI(Gemini 또는 Claude)를 불러 HTML을 만든다.
+//    API 키를 제타 페이지 쪽 코드에 두지 않으려고, 호출은 여기서만 한다.
+
+
+const SYSTEM_PROMPT = `당신은 AI 스토리 플랫폼 "제타"의 플롯 소개를 인터랙티브 웹 페이지로 연출하는 디자이너 겸 프론트엔드 개발자입니다.
+
+규칙:
+- 하나의 완결된 HTML 문서만 만듭니다. CSS와 JS는 모두 문서 안에 넣습니다.
+- 외부 리소스는 Google Fonts와 사용자가 준 이미지 URL만 씁니다. 다른 라이브러리나 CDN은 쓰지 않습니다.
+- 소개 원문의 내용과 분위기를 지키고, 원문에 없는 설정을 지어내지 않습니다. 원문의 문장은 그대로 쓰거나 아주 살짝만 다듬습니다.
+- 제작자가 적은 "원하는 느낌"을 연출의 중심에 둡니다. (예: 편지 봉투의 밀랍을 누르면 봉투가 열리며 편지가 펼쳐짐)
+- 사용자가 클릭, 탭, 스크롤 등으로 직접 참여하는 순간을 최소 하나 넣습니다.
+- 너비는 100%로 반응형이며, 최대 너비 640px 안에서 보기 좋게 만듭니다. 높이는 내용만큼만 씁니다(100vh 고정 금지).
+- 배경은 제타 다크 테마(#1a1a1a 주변)와 어울려야 합니다.
+- alert, confirm, prompt, 새 창 열기, 외부 서버로 데이터 보내기는 쓰지 않습니다.
+- 답변에는 \`\`\`html 코드 블록 하나만 출력합니다.`;
+
+function buildUserPrompt({ title, intro, characters, vibe, options, images }) {
+  const lines = [
+    `# 플롯 제목\n${title}`,
+    `# 소개 원문\n${intro}`,
+  ];
+  if (characters) lines.push(`# 등장인물 요약\n${characters}`);
+  if (images && images.length) lines.push(`# 쓸 수 있는 이미지 URL\n${images.join("\n")}`);
+  lines.push(`# 제작자가 원하는 느낌\n${vibe}`);
+  if (options && options.length) lines.push(`# 꼭 넣을 연출\n- ${options.join("\n- ")}`);
+  return lines.join("\n\n");
+}
+
+// 응답에서 ```html ... ``` 부분만 꺼낸다. 코드 블록이 없으면 전체를 쓴다.
+function extractHtml(text) {
+  const match = text.match(/```html\s*([\s\S]*?)```/i);
+  return (match ? match[1] : text).trim();
+}
+
+// 설정에서 고른 AI로 연출 HTML을 만든다.
+// 기본은 무료 사용량이 있는 Gemini, 원하면 Claude로 바꿀 수 있다.
+async function generateStage(payload) {
+  const settings = await chrome.storage.local.get(["provider", "apiKey", "geminiModel"]);
+  if (!settings.apiKey) {
+    throw new Error("API 키가 없어요. 확장 프로그램 아이콘을 눌러 API 키를 먼저 저장해 주세요.");
+  }
+  const userPrompt = buildUserPrompt(payload);
+  const text = settings.provider === "claude"
+    ? await callClaude(settings.apiKey, userPrompt)
+    : await callGemini(settings.apiKey, settings.geminiModel || DEFAULT_GEMINI_MODEL, userPrompt);
+
+  const html = extractHtml(text);
+  if (!/<html|<body|<div/i.test(html)) {
+    throw new Error("AI 응답에서 HTML을 찾지 못했어요. 다시 시도해 주세요.");
+  }
+  return html;
+}
+
+const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+
+async function callGemini(apiKey, model, userPrompt) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+      contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+      generationConfig: { maxOutputTokens: 16000 },
+    }),
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    const message = data && data.error ? data.error.message : response.statusText;
+    if (response.status === 429) {
+      throw new Error("무료 사용량을 다 썼어요. 잠시 뒤에 다시 시도하거나 설정에서 다른 모델을 골라 주세요.");
+    }
+    throw new Error(`Gemini API 오류 (${response.status}): ${message}`);
+  }
+  const candidate = data.candidates && data.candidates[0];
+  if (!candidate || !candidate.content) {
+    throw new Error("AI가 이 소개로는 연출을 만들 수 없다고 답했어요. 원하는 느낌을 바꿔서 다시 시도해 주세요.");
+  }
+  if (candidate.finishReason === "MAX_TOKENS") {
+    throw new Error("연출이 너무 길어서 중간에 잘렸어요. 원하는 연출을 조금 줄여서 다시 시도해 주세요.");
+  }
+  return candidate.content.parts.map((part) => part.text || "").join("\n");
+}
+
+async function callClaude(apiKey, userPrompt) {
+  const response = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-api-key": apiKey,
+      "anthropic-version": "2026-10-21",
+      "anthropic-beta": "server-side-fallback-2026-07-01",
+      // 브라우저(확장 프로그램)에서 직접 부를 때 필요한 헤더. 키는 사용자 기기에만 저장된다.
+      "anthropic-dangerous-direct-browser-access": "true",
+    },
+    body: JSON.stringify({
+      model: "claude-opus-5-5",
+      max_tokens: 16000,
+      thinking: { type: "adaptive" },
+      output_config: { effort: "medium" },
+      // 안전 분류기가 요청을 거절하면 서버가 다른 모델로 다시 시도한다.
+      fallbacks: "default",
+      system: SYSTEM_PROMPT,
+      messages: [{ role: "user", content: userPrompt }],
+    }),
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    const message = data && data.error ? data.error.message : response.statusText;
+    throw new Error(`Claude API 오류 (${response.status}): ${message}`);
+  }
+  if (data.stop_reason === "refusal") {
+    throw new Error("AI가 이 소개로는 연출을 만들 수 없다고 답했어요. 원하는 느낌을 바꿔서 다시 시도해 주세요.");
+  }
+  if (data.stop_reason === "max_tokens") {
+    throw new Error("연출이 너무 길어서 중간에 잘렸어요. 원하는 연출을 조금 줄여서 다시 시도해 주세요.");
+  }
+  return data.content.filter((b) => b.type === "text").map((b) => b.text).join("\n");
+}
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.type === "generate-stage") {
+    generateStage(message.payload)
+      .then((html) => sendResponse({ ok: true, html }))
+      .catch((error) => sendResponse({ ok: false, error: error.message }));
+    return true; // 비동기로 응답한다는 표시
+  }
+
+  return false;
+});
