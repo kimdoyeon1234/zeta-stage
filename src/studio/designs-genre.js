@@ -92,6 +92,7 @@ p{margin:0}.txt p+p{margin-top:10px}
 .people{display:grid;gap:14px}
 .person{display:grid;grid-template-columns:112px 1fr;gap:18px;padding:18px;background:var(--c-card);border:1px solid var(--line);border-radius:6px}
 .ph{width:100%;aspect-ratio:3/4;border-radius:4px;overflow:hidden;background:var(--phbg);object-fit:cover;--sil:#0c0b0d}
+img.ph{aspect-ratio:auto;height:auto;object-position:center top}
 .name{font:700 18px/1.3 var(--head)}.ep{margin-top:3px;font-size:12.5px;font-weight:500;color:var(--c-point)}
 .desc{margin-top:10px;font-size:14.5px;line-height:1.8}.rum{margin-top:8px;font-size:14px;font-style:italic;color:var(--hook)}
 .meta{margin-top:8px;font-size:12.5px;color:var(--sub)}
@@ -134,7 +135,7 @@ p{margin:0}.txt p+p{margin-top:10px}
 .v-campus .orn{display:none}
 .v-campus h2{letter-spacing:.04em;font-size:14px;color:var(--c-text)}.v-campus h2:after{display:none}
 .v-campus .person{border:0;border-radius:20px;box-shadow:0 6px 20px color-mix(in srgb,var(--c-text) 8%,transparent)}
-.v-campus .ph{border-radius:50%;aspect-ratio:1;align-self:start}
+.v-campus .ph,.v-campus img.ph{border-radius:50%;aspect-ratio:1;align-self:start}
 .v-campus .rules li{border:0;margin-bottom:6px;padding:10px 14px 10px 40px;border-radius:14px;background:var(--c-card)}
 .v-campus .rules li:before{left:8px}
 .v-campus .rows{grid-template-columns:1fr 1fr;gap:8px}
