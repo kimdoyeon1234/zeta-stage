@@ -33,6 +33,7 @@
         "src/common.js",
         "src/profile.js",
         "src/stage.js",
+        "src/editor.js",
         "src/content.js"
       ],
       "css": [
