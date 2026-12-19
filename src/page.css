@@ -74,3 +74,7 @@
 .zsc-options label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
 .zsc-error { color: #ff7b7b; font-size: 13px; margin: 0 0 8px; }
 .zsc-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+.zsc-status { font-size: 13px; color: #bbb; align-self: center; }
+.zsc-status.zsc-error { color: #ff8a8a; }
+.zsc-profile-box { margin: 8px 0 16px; }

@@ -57,8 +57,12 @@ ZSC.stage = {
     toolbar.className = "zsc-toolbar";
     toolbar.innerHTML = `
       <button class="zsc-btn zsc-primary" data-action="create">✨ 연출 만들기</button>
-      <button class="zsc-btn" data-action="toggle" hidden>원본 소개 보기</button>
+      ${sectionId === "character" ? `
+        <button class="zsc-btn" data-action="profile">📋 프로필로 정리</button>
+        <button class="zsc-btn" data-action="profile-refresh" hidden>다시 정리</button>` : ""}
+      <button class="zsc-btn" data-action="toggle" hidden>원본 보기</button>
       <button class="zsc-btn" data-action="export" hidden>HTML 저장</button>
+      <span class="zsc-status" hidden></span>
     `;
     heading.after(toolbar);
 
@@ -67,10 +71,17 @@ ZSC.stage = {
     frameBox.hidden = true;
     toolbar.after(frameBox);
 
-    const ctx = { sectionId, section, heading, original, toolbar, frameBox, html: null };
+    const profileBox = document.createElement("div");
+    profileBox.className = "zsc-profile-box";
+    profileBox.hidden = true;
+    frameBox.after(profileBox);
+
+    const ctx = { sectionId, section, heading, original, toolbar, frameBox, profileBox, html: null, view: "original", lastView: null };
     toolbar.addEventListener("click", (event) => {
       const action = event.target.dataset.action;
       if (action === "create") this.openEditor(ctx);
+      if (action === "profile") this.showProfile(ctx, false);
+      if (action === "profile-refresh") this.showProfile(ctx, true);
       if (action === "toggle") this.toggle(ctx);
       if (action === "export") this.exportHtml(ctx);
     });
@@ -78,6 +89,47 @@ ZSC.stage = {
     // 전에 만든 연출이 있으면 바로 보여 준다.
     const saved = await ZSC.util.get(this.storageKey(sectionId), null);
     if (saved) this.show(ctx, saved.html);
+  },
+
+  // 원본 / AI 연출 / 프로필 중 하나만 보이게 한다.
+  setView(ctx, view) {
+    if (view !== "original") ctx.lastView = view;
+    ctx.view = view;
+    ctx.original.hidden = view !== "original";
+    ctx.frameBox.hidden = view !== "stage";
+    ctx.profileBox.hidden = view !== "profile";
+    const $ = (action) => ctx.toolbar.querySelector(`[data-action="${action}"]`);
+    $("toggle").hidden = !ctx.lastView;
+    $("toggle").textContent = view === "original"
+      ? (ctx.lastView === "profile" ? "프로필 보기" : "연출 보기")
+      : "원본 보기";
+    $("export").hidden = view !== "stage";
+    if ($("profile-refresh")) $("profile-refresh").hidden = view !== "profile";
+  },
+
+  // 저장된 프로필이 있으면 보여 주고, 없거나 다시 정리를 누르면 AI로 정리한다.
+  async showProfile(ctx, refresh) {
+    const status = ctx.toolbar.querySelector(".zsc-status");
+    const buttons = ctx.toolbar.querySelectorAll("button");
+    let profile = refresh ? null : await ZSC.profile.load();
+    if (!profile) {
+      buttons.forEach((b) => { b.disabled = true; });
+      status.hidden = false;
+      status.className = "zsc-status";
+      status.textContent = "AI가 소개글에서 캐릭터 정보를 정리하는 중… (30초쯤 걸려요)";
+      try {
+        profile = await ZSC.profile.extract();
+        status.hidden = true;
+      } catch (error) {
+        status.className = "zsc-status zsc-error";
+        status.textContent = error.message;
+        return;
+      } finally {
+        buttons.forEach((b) => { b.disabled = false; });
+      }
+    }
+    ZSC.profile.render(ctx.profileBox, profile);
+    this.setView(ctx, "profile");
   },
 
   // 소개 원문, 등장인물, 이미지 주소를 화면에서 모은다.
@@ -184,20 +236,12 @@ ZSC.stage = {
     };
     window.addEventListener("message", onMessage);
 
-    ctx.frameBox.hidden = false;
-    ctx.original.hidden = true;
     ctx.toolbar.querySelector('[data-action="create"]').textContent = "✨ 다시 만들기";
-    ctx.toolbar.querySelector('[data-action="toggle"]').hidden = false;
-    ctx.toolbar.querySelector('[data-action="toggle"]').textContent = "원본 소개 보기";
-    ctx.toolbar.querySelector('[data-action="export"]').hidden = false;
+    this.setView(ctx, "stage");
   },
 
   toggle(ctx) {
-    const showingStage = !ctx.frameBox.hidden;
-    ctx.frameBox.hidden = showingStage;
-    ctx.original.hidden = !showingStage;
-    ctx.toolbar.querySelector('[data-action="toggle"]').textContent =
-      showingStage ? "연출 보기" : "원본 소개 보기";
+    this.setView(ctx, ctx.view === "original" ? ctx.lastView : "original");
   },
 
   // 제작자가 결과물을 파일로 받아 보관하거나 공유할 수 있게 한다.
