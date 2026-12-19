@@ -195,7 +195,9 @@ Object.assign(ZSC.studio, {
     let mode = "head";
     let current = null;
     let section = null;
+    const onlyBody = !!root.querySelector(".body1") && !root.classList.contains("body1");
     for (const el of root.querySelectorAll("h1, h2, h3, blockquote, p, ul, ol")) {
+      if (onlyBody && !el.closest(".body1")) continue; // 소개글 글 칸 밖(제타 화면 제목 등)은 읽지 않는다
       if (el.closest("blockquote") && el.tagName !== "BLOCKQUOTE") continue;
       if (el.parentElement && el.parentElement.closest("ul, ol")) continue;
       // 사진: 인물 이름 바로 아래 사진은 그 인물 사진, 나머지는 소개글 사진으로 모은다.
