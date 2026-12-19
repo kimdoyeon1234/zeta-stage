@@ -35,6 +35,9 @@ const PROFILE_SCHEMA = {
         type: "object",
         properties: {
           name: { type: "string" },
+          epithet: { type: "string", description: "이름 앞에 붙일 짧은 수식어 (예: 북부의 겨울, 몽글랩 대표). 설정에서 드러나는 말로 2~10글자. 없으면 빈 문자열" },
+          one_line: { type: "string", description: "이 인물을 처음 보는 독자에게 보여 줄 한두 줄 소개. 작가의 표현을 살린다" },
+          secret: { type: "string", description: "설정에 숨겨진 과거·비밀로 적힌 내용이 있으면 1~2문장. 없으면 빈 문자열" },
           age: { type: "string", description: "예: 20세, 고3. 모르면 빈 문자열" },
           gender: { type: "string" },
           height_cm: { type: "integer", description: "키(cm). 모르면 0" },
@@ -59,7 +62,7 @@ const PROFILE_SCHEMA = {
             },
           },
         },
-        required: ["name", "age", "gender", "height_cm", "affiliation", "appearance", "personality",
+        required: ["name", "epithet", "one_line", "secret", "age", "gender", "height_cm", "affiliation", "appearance", "personality",
           "personality_detail", "likes", "dislikes", "speech_style", "sample_line", "relations"],
         additionalProperties: false,
       },
@@ -96,6 +99,9 @@ function normalizeProfile(raw) {
       .filter((c) => c && str(c.name))
       .map((c) => ({
         name: str(c.name),
+        epithet: str(c.epithet),
+        one_line: str(c.one_line),
+        secret: str(c.secret),
         age: str(c.age),
         gender: str(c.gender),
         height_cm: Number.isFinite(Number(c.height_cm)) ? Math.round(Number(c.height_cm)) : 0,
