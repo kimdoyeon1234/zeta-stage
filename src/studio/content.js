@@ -111,9 +111,11 @@ Object.assign(ZSC.studio, {
   MARK_END: "\u2063\u2060",
   // 기본 템플릿은 작가가 고른 색도 같이 적는다: "zsd:디자인ID|배경,카드,글자,포인트,네온,네온세기"
   // 순서도 적는다: "zsd:디자인ID|색|s0.r0.c0.c1" (색이 없으면 비워 둔다)
-  encodeMark(designId, theme, order) {
+  // 사진도 적는다: "zsd:디자인ID|색|순서|c0.c2.i0" = 제타 이미지 칸에 올린 사진이 차례대로 누구 것인지 (c: 인물 번호, i: 사진 번호)
+  encodeMark(designId, theme, order, pics) {
     const ord = this.packOrder(order);
-    const body = designId + (theme || ord ? "|" + (theme ? this.packTheme(theme) : "") : "") + (ord ? "|" + ord : "");
+    const pic = (pics || []).filter((x) => /^[ci]\d+$/.test(x)).join(".");
+    const body = designId + (theme || ord || pic ? "|" + (theme ? this.packTheme(theme) : "") : "") + (ord || pic ? "|" + ord : "") + (pic ? "|" + pic : "");
     const bits = [...new TextEncoder().encode("zsd:" + body)].map((n) => n.toString(2).padStart(8, "0")).join("");
     return this.MARK_START + bits.replace(/0/g, "\u200b").replace(/1/g, "\u200c") + this.MARK_END;
   },
@@ -140,6 +142,11 @@ Object.assign(ZSC.studio, {
     const back = {};
     Object.entries(this.ORDER_CODE).forEach(([k, v]) => { back[v] = k; });
     return packed.split(".").map((x) => { const m = x.match(/^([a-z])(\d+)$/); return m && back[m[1]] ? [back[m[1]], +m[2]] : null; }).filter(Boolean);
+  },
+  decodePics(text) {
+    const raw = this.markBody(text);
+    const packed = raw ? raw.split("|")[3] : "";
+    return packed ? packed.split(".").filter((x) => /^[ci]\d+$/.test(x)) : [];
   },
   markBody(text) {
     const s = String(text || "");

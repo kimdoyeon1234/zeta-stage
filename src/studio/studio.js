@@ -99,7 +99,7 @@ Object.assign(ZSC.studio, {
 
     const output = () => {
       const md = this.serialize(state.blocks, state.tokens);
-      return state.design ? md + this.encodeMark(state.design, design && design.colors ? state.colors : null, this.toContent(state.blocks).order) : md;
+      return state.design ? md + this.encodeMark(state.design, design && design.colors ? state.colors : null, this.toContent(state.blocks).order, this.photoList(state.blocks).map((p) => p.code)) : md;
     };
     const renderDesign = async () => {
       const box = $(".zsc-st-design");
@@ -338,9 +338,10 @@ Object.assign(ZSC.studio, {
         else if (done === "inserted") {
           state.base = md;
           ZSC.util.set(this.draftKey(), state);
-          const uploaded = await this.uploadLocalImages(state.blocks);
-          msg("소개글에 넣었어요." + (uploaded ? ` 올린 사진 ${uploaded}장도 제타 이미지로 넣었어요.` : "") + " 제타 화면에서 확인하고 저장해 주세요.");
-          setTimeout(() => modal.remove(), 1500);
+          msg("소개글에 넣었어요. 사진을 제타 이미지 칸으로 올리는 중…");
+          const uploaded = await this.uploadPhotos(state.blocks);
+          msg("소개글에 넣었어요." + (uploaded ? ` 사진 ${uploaded}장은 소개글 이미지 칸에 올렸어요.` : "") + " 제타 화면에서 확인하고 저장해 주세요.");
+          setTimeout(() => modal.remove(), 1800);
         } else {
           await navigator.clipboard.writeText(md);
           msg("소개글 입력창을 못 찾아서 복사해 뒀어요. '나만의 소개글 꾸미기'를 켜고 붙여 넣어 주세요.");
@@ -477,20 +478,16 @@ Object.assign(ZSC.studio, {
       </div>`;
   },
 
+  // 사진 칸: 사진이 있으면 사진 위에 마우스를 올렸을 때 오른쪽 위 ⓧ로 지운다. 없으면 "내 기기에서 올리기".
   imageField(key, text, value) {
     const esc = ZSC.util.escape;
-    const local = this.isLocalImage(value);
     return `
       <div class="zsc-st-img">
         <span class="zsc-st-img-label">${esc(text)}</span>
-        <div class="zsc-st-img-row">
-          <span class="zsc-st-img-thumb">${value ? `<img src="${esc(value)}" alt="">` : "사진 없음"}</span>
-          <div class="zsc-st-img-act">
-            <label class="zsc-btn zsc-st-file">내 컴퓨터에서 올리기<input type="file" accept="image/*" data-field="${key}" hidden></label>
-            <input data-field="${key}" data-kind="image" placeholder="또는 이미지 주소(https://…) 붙여 넣기" value="${local ? "" : esc(value || "")}">
-            ${value ? `<button class="zsc-btn" data-action="clear-image" data-field="${key}">사진 빼기</button>` : ""}
-          </div>
-        </div>
+        ${value
+          ? `<div class="zsc-st-img-pic"><img src="${esc(value)}" alt=""><button class="zsc-st-img-x" data-action="clear-image" data-field="${key}" title="사진 지우기" aria-label="사진 지우기"></button>
+             <label class="zsc-st-img-change" title="다른 사진으로 바꾸기">바꾸기<input type="file" accept="image/*" data-field="${key}" hidden></label></div>`
+          : `<label class="zsc-btn zsc-st-file">내 기기에서 올리기<input type="file" accept="image/*" data-field="${key}" hidden></label>`}
       </div>`;
   },
 
@@ -674,22 +671,67 @@ Object.assign(ZSC.studio, {
 
 
   // 내 컴퓨터에서 올린 사진을 제타 소개글의 이미지 올리기 칸에 넣어 본다. (칸을 못 찾으면 0)
-  async uploadLocalImages(blocks) {
-    const urls = blocks.map((b) => (b.type === "image" ? b.url : b.image)).filter((u) => this.isLocalImage(u));
-    if (!urls.length) return 0;
+  // 소개글에 들어갈 사진 목록 (블록 순서대로). 인물 사진은 c+인물 번호, 사진 블록은 i+사진 번호.
+  photoList(blocks) {
+    const out = [];
+    let ci = 0, ii = 0;
+    for (const b of blocks) {
+      if (b.type === "character" && b.name) { if (b.image) out.push({ code: "c" + ci, url: b.image }); ci++; }
+      if (b.type === "image" && b.url) { out.push({ code: "i" + ii, url: b.url }); ii++; }
+    }
+    return out.slice(0, this.LIMITS.images);
+  },
+
+  // 제타 소개글은 글 속 사진 문법(![]())을 지우고, 사진은 "이미지 칸"으로만 보여 준다.
+  // 그래서 사진을 제타 소개글의 사진 올리기 칸에 직접 올린다. 전에 올린 사진(zeta-stage-N)은 먼저 지운다.
+  async uploadPhotos(blocks) {
+    const photos = this.photoList(blocks);
     const heading = ZSC.util.findHeading("소개글");
     const section = heading && (heading.closest("section") || heading.parentElement);
-    const input = section && section.querySelector('input[type="file"][accept*="image"], input[type="file"]');
+    const input = section && section.querySelector('input[type="file"]');
     if (!input) return 0;
-    const transfer = new DataTransfer();
-    for (const [i, url] of urls.slice(0, this.LIMITS.images).entries()) {
-      const blob = await (await fetch(url)).blob();
-      transfer.items.add(new File([blob], `zeta-stage-${i + 1}.jpg`, { type: "image/jpeg" }));
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const labels = () => [...section.querySelectorAll("*")].filter((el) => !el.children.length && /^zeta-stage-\d+\.(jpg|png)$/.test(el.textContent.trim()));
+    const closeDialog = () => { const ok = [...document.querySelectorAll("button")].find((b) => /^(삭제|확인)$/.test(b.textContent.trim()) && b.offsetParent && !b.closest(".zsc-st")); if (ok) ok.click(); return !!ok; };
+    for (let k = 0; k < 12; k++) {
+      const label = labels()[0];
+      if (!label) break;
+      let row = label;
+      for (let j = 0; j < 6 && row && !row.querySelector("button"); j++) row = row.parentElement;
+      const buttons = row ? [...row.querySelectorAll("button")] : [];
+      if (!buttons.length) break;
+      buttons[buttons.length - 1].click();
+      await sleep(500);
+      closeDialog();
+      await sleep(300);
     }
+    if (!photos.length) return 0;
+    const transfer = new DataTransfer();
+    for (const [i, photo] of photos.entries()) {
+      try { transfer.items.add(await this.photoFile(photo.url, `zeta-stage-${i + 1}.jpg`)); } catch (error) { /* 못 읽은 사진은 건너뛴다 */ }
+    }
+    if (!transfer.files.length) return 0;
     input.files = transfer.files;
     input.dispatchEvent(new Event("change", { bubbles: true }));
-    return transfer.files.length;
+    for (let k = 0; k < 40 && labels().length < transfer.files.length; k++) await sleep(500);
+    closeDialog();
+    return labels().length;
   },
+
+  // 사진 주소 → 제타에 올릴 파일. 제타는 256px보다 작은 사진을 받지 않아서 작으면 키운다.
+  async photoFile(url, name) {
+    const blob = await (await fetch(this.fullImage(url))).blob();
+    const bitmap = await createImageBitmap(blob);
+    const scale = Math.max(1, 256 / Math.min(bitmap.width, bitmap.height));
+    const fit = Math.min(scale, 1600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * Math.max(fit, scale > 1 ? scale : fit));
+    canvas.height = Math.round(bitmap.height * Math.max(fit, scale > 1 ? scale : fit));
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const out = await new Promise((r) => canvas.toBlob(r, "image/jpeg", 0.92));
+    return new File([out], name, { type: "image/jpeg" });
+  },
+
 
   // ---------------------------------------------------------------- 디자인 마켓
   async openMarket(modal, { onApply, onSaved }) {
