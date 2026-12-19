@@ -84,11 +84,13 @@ const DESIGN_PROMPT = `당신은 AI 스토리 플랫폼 "제타"의 소개글 �
 데이터: 페이지에 window.ZS가 있고 ZS.content에 소개글 내용이 들어 있습니다.
 ZS.content = {
   title: 작품 제목, sub: 부제, tagline: 한 줄 소개, tags: ["태그", ...],
-  characters: [{ name, desc, info: [["라벨", "값"], ...], traits: ["성격", ...] }],
+  characters: [{ name, desc, info: [["라벨", "값"], ...], traits: ["성격", ...], image: 사진 주소 또는 "" }],
   relations: [["이름", "관계", "이름"], ...],
   sections: [{ title, text }],   // 세계관, 줄거리 같은 본문
-  start: 시작 상황, notices: ["주의사항", ...]
+  start: 시작 상황, notices: ["주의사항", ...],
+  images: [{ url, caption }, ...]   // 작가가 넣은 사진
 }
+사진은 <img src="...">로 그대로 씁니다. 인물 사진이 있으면 인물 카드에, images는 표지나 장면 사진으로 씁니다. 없으면 사진 자리를 만들지 않습니다.
 ZS.esc(문자열): HTML 이스케이프와 줄바꿈 처리. 데이터를 넣을 때 꼭 씁니다.
 
 규칙:
@@ -106,7 +108,8 @@ async function generateDesign({ vibe, content }) {
   const settings = await loadSettings();
   const prompt = [
     `# 원하는 느낌\n${vibe}`,
-    `# 미리보기에 쓸 예시 데이터 (구조 참고용. HTML에 글자를 직접 넣지 마세요)\n${JSON.stringify(content || {})}`,
+    // 내 컴퓨터에서 올린 사진(data URL)은 길어서 프롬프트에 넣지 않고 표시만 남긴다.
+    `# 미리보기에 쓸 예시 데이터 (구조 참고용. HTML에 글자를 직접 넣지 마세요)\n${JSON.stringify(content || {}, (k, v) => (typeof v === "string" && v.startsWith("data:") ? "(사진)" : v))}`,
   ].join("\n\n");
   const html = extractHtml(await callAI(settings, { system: DESIGN_PROMPT, prompt }));
   if (!/<html|<body|<div/i.test(html)) {

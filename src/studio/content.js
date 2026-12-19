@@ -5,12 +5,13 @@
 Object.assign(ZSC.studio, {
   // 블록 목록 → 디자인이 쓰는 내용 객체
   toContent(blocks) {
-    const c = { title: "", sub: "", tagline: "", tags: [], characters: [], relations: [], sections: [], start: "", notices: [] };
+    const c = { title: "", sub: "", tagline: "", tags: [], characters: [], relations: [], sections: [], start: "", notices: [], images: [] };
     for (const b of blocks) {
       if (b.type === "title") { c.title = b.text || ""; c.sub = b.sub || ""; }
       if (b.type === "tagline" && !c.tagline) c.tagline = b.text || "";
       if (b.type === "tags") c.tags.push(...this.parseTags(b.text));
-      if (b.type === "character" && b.name) c.characters.push(this.characterOf(b.name, b.desc, this.pairs(b.info)));
+      if (b.type === "character" && b.name) c.characters.push(this.characterOf(b.name, b.desc, this.pairs(b.info), b.image));
+      if (b.type === "image" && b.url) c.images.push({ url: b.url, caption: b.caption || "" });
       if (b.type === "relation") this.splitLines(b.rows).forEach((line) => {
         const parts = line.split(/\s+-\s+/);
         if (parts.length >= 3) c.relations.push([parts[0], parts.slice(1, -1).join(" - "), parts[parts.length - 1]]);
@@ -25,14 +26,14 @@ Object.assign(ZSC.studio, {
   parseTags(text) { return (String(text || "").match(/#[^\s#]+/g) || []).map((t) => t.slice(1)); },
 
   // "성격: 도도함, 허당" 같은 줄은 성격 칩(traits)으로 따로 뺀다.
-  characterOf(name, desc, info) {
+  characterOf(name, desc, info, image) {
     const traits = [];
     const rest = [];
     for (const [k, v] of info) {
       if (/^(성격|PERSONALITY)/i.test(k)) traits.push(...v.split(/[,，·]/).map((x) => x.trim()).filter(Boolean));
       else rest.push([k, v]);
     }
-    return { name, desc: desc || "", info: rest, traits };
+    return { name, desc: desc || "", info: rest, traits, image: image || "" };
   },
 
   // ---------------------------------------------------------------- 보이지 않는 디자인 표시
@@ -58,7 +59,7 @@ Object.assign(ZSC.studio, {
   // ---------------------------------------------------------------- 작품 설명 화면 → 내용
   // 제타가 마크다운을 그린 결과(h1, h2, h3, blockquote, p, ul)를 우리 블록 규칙대로 다시 읽는다.
   fromRendered(root) {
-    const c = { title: "", sub: "", tagline: "", tags: [], characters: [], relations: [], sections: [], start: "", notices: [] };
+    const c = { title: "", sub: "", tagline: "", tags: [], characters: [], relations: [], sections: [], start: "", notices: [], images: [] };
     const clean = (t) => String(t || "").replace(/[\u200b\u200c\u2060\u2063]/g, "").replace(/\n{2,}/g, "\n").trim(); // 제타가 줄바꿈을 두 번 그려도 한 줄로
     const stripMark = (t) => clean(t).replace(/^[✦◆❖☾♱]\s*/, "").replace(/\s*[✦◆❖☾♱]$/, "").trim();
     let mode = "";
@@ -67,6 +68,12 @@ Object.assign(ZSC.studio, {
     for (const el of root.querySelectorAll("h1, h2, h3, blockquote, p, ul, ol")) {
       if (el.closest("blockquote") && el.tagName !== "BLOCKQUOTE") continue;
       if (el.parentElement && el.parentElement.closest("ul, ol")) continue;
+      // 사진: 인물 이름 바로 아래 사진은 그 인물 사진, 나머지는 소개글 사진으로 모은다.
+      const pics = el.tagName === "P" ? [...el.querySelectorAll("img")].map((img) => ({ url: img.currentSrc || img.src, caption: img.alt || "" })).filter((x) => /^https?:/.test(x.url)) : [];
+      for (const pic of pics) {
+        if (current && !current.image && !current.desc && !current.info.length) current.image = pic.url;
+        else c.images.push(pic);
+      }
       const text = clean(el.innerText);
       if (!text) continue;
       if (el.tagName === "H1") { c.title = stripMark(text); mode = "head"; continue; }
@@ -109,7 +116,7 @@ Object.assign(ZSC.studio, {
       if (current && !current.desc && !current.info.length) { current.desc = text; continue; }
       if (section) { section.text += (section.text ? "\n" : "") + text; continue; }
     }
-    c.characters = c.characters.map((ch) => this.characterOf(ch.name, ch.desc, ch.info));
+    c.characters = c.characters.map((ch) => this.characterOf(ch.name, ch.desc, ch.info, ch.image));
     return c;
   },
 });
