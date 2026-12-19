@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<!--
+  AI가 만든 HTML을 보여 주는 격리된 페이지.
+  manifest의 "sandbox"에 등록되어 있어서, 여기서 실행되는 스크립트는
+  제타 페이지(로그인 정보, 쿠키)와 확장 프로그램 API에 접근할 수 없다.
+  AI가 만든 코드를 그대로 믿지 않기 위한 장치.
+-->
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <style>html, body { margin: 0; background: transparent; }</style>
+</head>
+<body>
+<script>
+  // 내용 높이를 부모(제타 페이지)에 알려서 iframe 높이를 맞추는 스크립트.
+  // document.write로 문서를 새로 쓰기 때문에, 새 문서 끝에 붙여 넣는다.
+  const HEIGHT_REPORTER =
+    "<script>(function(){function r(){var h=Math.max(document.documentElement.scrollHeight,document.body?document.body.scrollHeight:0);" +
+    "parent.postMessage({type:'zsc-height',height:h},'*');}setInterval(r,400);window.addEventListener('load',r);r();})();<\/script>";
+
+  window.addEventListener("message", (event) => {
+    const data = event.data;
+    if (!data || data.type !== "zsc-render" || typeof data.html !== "string") return;
+    document.open();
+    document.write(data.html + HEIGHT_REPORTER);
+    document.close();
+  });
+  parent.postMessage({ type: "zsc-ready" }, "*");
+</script>
+</body>
+</html>
