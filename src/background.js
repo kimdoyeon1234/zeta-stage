@@ -2,6 +2,8 @@
 // 제타 페이지에서 "연출 만들기" 요청이 오면 AI(Gemini 또는 Claude)를 불러 HTML을 만든다.
 //    API 키를 제타 페이지 쪽 코드에 두지 않으려고, 호출은 여기서만 한다.
 
+importScripts("profile-extract.js"); // 캐릭터 설정 구조화
+
 
 const SYSTEM_PROMPT = `당신은 AI 스토리 플랫폼 "제타"의 플롯 소개를 인터랙티브 웹 페이지로 연출하는 디자이너 겸 프론트엔드 개발자입니다.
 
@@ -49,20 +51,30 @@ function extractHtml(text) {
 // 설정에서 고른 AI로 연출 HTML을 만든다.
 // 기본은 Claude, 설정에서 Gemini로 바꿀 수 있다.
 async function generateStage(payload) {
-  const settings = await chrome.storage.local.get(["provider", "apiKey", "geminiModel"]);
-  if (!settings.apiKey) {
-    throw new Error("API 키가 없어요. 확장 프로그램 아이콘을 눌러 API 키를 먼저 저장해 주세요.");
-  }
+  const settings = await loadSettings();
   const userPrompt = buildUserPrompt(payload);
-  const text = settings.provider !== "gemini"
-    ? await callClaude(settings.apiKey, userPrompt)
-    : await callGeminiWithRetry(settings.apiKey, settings.geminiModel || DEFAULT_GEMINI_MODEL, userPrompt);
+  const text = await callAI(settings, { system: SYSTEM_PROMPT, prompt: userPrompt });
 
   const html = extractHtml(text);
   if (!/<html|<body|<div/i.test(html)) {
     throw new Error("AI 응답에서 HTML을 찾지 못했어요. 다시 시도해 주세요.");
   }
   return html;
+}
+
+async function loadSettings() {
+  const settings = await chrome.storage.local.get(["provider", "apiKey", "geminiModel"]);
+  if (!settings.apiKey) {
+    throw new Error("API 키가 없어요. 확장 프로그램 아이콘을 눌러 API 키를 먼저 저장해 주세요.");
+  }
+  return settings;
+}
+
+// 설정에서 고른 AI를 부른다. request = { system, prompt, schema(선택: JSON으로 받을 때) }
+function callAI(settings, request) {
+  return settings.provider !== "gemini"
+    ? callClaude(settings.apiKey, request)
+    : callGeminiWithRetry(settings.apiKey, settings.geminiModel || DEFAULT_GEMINI_MODEL, request);
 }
 
 const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
@@ -73,14 +85,14 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // 503(서버 붐빔)은 잠깐 뒤 다시 하면 대부분 풀린다.
 // 같은 모델로 2초, 5초 기다렸다 다시 하고, 그래도 안 되면 다른 무료 모델로 바꿔 본다.
-async function callGeminiWithRetry(apiKey, model, userPrompt) {
+async function callGeminiWithRetry(apiKey, model, request) {
   const models = [model, ...BACKUP_GEMINI_MODELS.filter((m) => m !== model)];
   let lastError;
   for (const candidate of models) {
     for (const wait of [0, 2000, 5000]) {
       if (wait) await sleep(wait);
       try {
-        return await callGemini(apiKey, candidate, userPrompt);
+        return await callGemini(apiKey, candidate, request);
       } catch (error) {
         lastError = error;
         if (error.status === 404) break;          // 없는 모델이면 다음 모델로
@@ -94,15 +106,18 @@ async function callGeminiWithRetry(apiKey, model, userPrompt) {
   throw lastError;
 }
 
-async function callGemini(apiKey, model, userPrompt) {
+async function callGemini(apiKey, model, { system, prompt, schema }) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const response = await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
     body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-      contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-      generationConfig: { maxOutputTokens: 16000 },
+      systemInstruction: { parts: [{ text: system }] },
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      // JSON으로 받을 때는 응답 형식만 JSON으로 고정한다. (모양은 프롬프트에 적어 둠)
+      generationConfig: schema
+        ? { maxOutputTokens: 16000, responseMimeType: "application/json" }
+        : { maxOutputTokens: 16000 },
     }),
   });
   const data = await response.json();
@@ -130,7 +145,7 @@ async function callGemini(apiKey, model, userPrompt) {
 // Claude는 스트리밍으로 부른다.
 // 연출 HTML은 길고, 생각(thinking)에 쓰는 토큰도 출력 한도에 포함되기 때문에
 // 한 번에 받으면(16,000 토큰) 중간에 잘리는 일이 생겼다. 스트리밍이면 64,000 토큰까지 안전하게 받을 수 있다.
-async function callClaude(apiKey, userPrompt) {
+async function callClaude(apiKey, { system, prompt, schema }) {
   const response = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: {
@@ -146,11 +161,14 @@ async function callClaude(apiKey, userPrompt) {
       max_tokens: 64000,
       stream: true,
       thinking: { type: "adaptive" },
-      output_config: { effort: "medium" },
+      // schema가 있으면 응답이 그 JSON 모양을 반드시 따르게 한다 (structured outputs).
+      output_config: schema
+        ? { effort: "low", format: { type: "json_schema", schema } }
+        : { effort: "medium" },
       // 안전 분류기가 요청을 거절하면 서버가 다른 모델로 다시 시도한다.
       fallbacks: "default",
-      system: SYSTEM_PROMPT,
-      messages: [{ role: "user", content: userPrompt }],
+      system,
+      messages: [{ role: "user", content: prompt }],
     }),
   });
   if (!response.ok) {
@@ -206,6 +224,13 @@ async function readClaudeStream(body) {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.type === "extract-profile") {
+    extractProfile(message.payload)
+      .then((profile) => sendResponse({ ok: true, profile }))
+      .catch((error) => sendResponse({ ok: false, error: error.message }));
+    return true;
+  }
+
   if (message.type === "generate-stage") {
     generateStage(message.payload)
       .then((html) => sendResponse({ ok: true, html }))
