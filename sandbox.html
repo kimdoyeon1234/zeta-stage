@@ -14,8 +14,13 @@
 <script>
   // 내용 높이를 부모(제타 페이지)에 알려서 iframe 높이를 맞추는 스크립트.
   // document.write로 문서를 새로 쓰기 때문에, 새 문서 끝에 붙여 넣는다.
+  // scrollHeight는 iframe 높이보다 작아지지 않아서, 디자인을 바꿔 내용이 줄면 빈칸이 남는다.
+  // 그래서 body 안 요소들의 실제 아래 끝을 재서 알린다.
   const HEIGHT_REPORTER =
-    "<script>(function(){function r(){var h=Math.max(document.documentElement.scrollHeight,document.body?document.body.scrollHeight:0);" +
+    "<script>(function(){function r(){var b=document.body;if(!b)return;var s=getComputedStyle(b),m=0;" +
+    "for(var i=0;i<b.children.length;i++){var c=b.children[i],cs=getComputedStyle(c);if(c.tagName==='SCRIPT'||cs.position==='fixed')continue;" +
+    "var bt=c.getBoundingClientRect().bottom+window.scrollY+parseFloat(cs.marginBottom||0);if(bt>m)m=bt;}" +
+    "var h=m?Math.ceil(m+parseFloat(s.paddingBottom||0)+parseFloat(s.marginBottom||0)):document.documentElement.scrollHeight;" +
     "parent.postMessage({type:'zsc-height',height:h},'*');}setInterval(r,400);window.addEventListener('load',r);r();})();<\/script>";
 
   // 연출 키트(kit/stage-kit.js)와 재료 데이터(정리된 캐릭터, 작가 설정)를 AI가 만든 HTML보다 먼저 넣는다.
