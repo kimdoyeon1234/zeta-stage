@@ -124,7 +124,10 @@ Object.assign(ZSC.studio, {
     const update = () => {
       const md = output();
       const result = this.check(md, state.blocks);
-      $(".zsc-st-md").innerHTML = this.renderMarkdown(md);
+      // 원문 보기는 제타가 실제로 보여 주는 모습대로: 글 속 사진은 지워지고, 올린 사진은 글 아래 이미지 칸으로 차례대로 붙는다.
+      const photos = this.photoList(state.blocks);
+      $(".zsc-st-md").innerHTML = this.renderMarkdown(md).replace(/<p>\s*<img[^>]*>\s*<\/p>|<img[^>]*>/g, "")
+        + photos.map((p) => `<div class="zsc-st-md-photo"><img src="${esc(p.url)}" alt=""></div>`).join("");
       $(".zsc-st-count").textContent = `${result.chars.toLocaleString()} / 10,000자`;
       $(".zsc-st-count").classList.toggle("zsc-error", result.chars > this.LIMITS.chars || result.images > this.LIMITS.images);
       $(".zsc-st-warn").innerHTML = result.warnings.map((w) => `<li>${esc(w)}</li>`).join("");
