@@ -124,6 +124,42 @@ async function generateDesign({ vibe, content }) {
   return html;
 }
 
+// 작가가 쓴 소개글 내용을 스튜디오 블록 목록으로 나눈다. types = [{ type, name, fields: [[key, label], ...] }]
+async function structureContent({ text, vibe, types }) {
+  const settings = await loadSettings();
+  const keys = [...new Set(types.flatMap((t) => t.fields.map(([key]) => key)))];
+  const schema = {
+    type: "object",
+    properties: {
+      blocks: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: Object.assign({ type: { type: "string", enum: types.map((t) => t.type) } },
+            Object.fromEntries(keys.map((k) => [k, { type: "string" }]))),
+          required: ["type", ...keys],
+          additionalProperties: false,
+        },
+      },
+    },
+    required: ["blocks"],
+    additionalProperties: false,
+  };
+  const system = `작가가 쓴 캐릭터 채팅 작품 소개글을 "블록" 목록으로 나눕니다.
+- 작가의 글을 고치거나 줄이거나 지어내지 않습니다. 글은 그대로 옮기고, 어느 블록의 어느 칸에 들어갈지만 정합니다.
+- 원하는 느낌에 어울리게 블록 종류와 순서를 고릅니다. 제목과 첫 장면(훅)은 맨 앞에 둡니다.
+- 인물마다 인물 카드 하나. "나이: 29세"처럼 라벨이 붙은 정보는 정보 칸(info)에 한 줄에 하나씩 "라벨: 값"으로 넣습니다.
+- 각 블록은 그 종류의 칸만 채우고, 나머지 칸은 빈 문자열로 둡니다. 여러 줄은 줄바꿈(\n)으로 나눕니다.
+- 응답은 {"blocks":[{"type":"...", 칸 이름: "값", ...}]} 모양의 JSON 하나입니다.
+
+# 블록 종류
+${types.map((t) => `- ${t.type} (${t.name}): ${t.fields.map(([k, label]) => `${k}=${label}`).join(", ")}`).join("\n")}`;
+  const prompt = `# 원하는 느낌\n${vibe || "(없음)"}\n\n# 작가가 쓴 내용\n${text}`;
+  const raw = await callAI(settings, { system, prompt, schema });
+  const json = JSON.parse(String(raw).replace(/^[^{]*/, "").replace(/[^}]*$/, ""));
+  return (json.blocks || []).filter((b) => types.some((t) => t.type === b.type));
+}
+
 async function loadSettings() {
   const settings = await chrome.storage.local.get(["provider", "apiKey", "geminiModel"]);
   if (!settings.apiKey) {
@@ -303,6 +339,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === "scene-classify") {
     classifyScene(message.payload)
       .then((result) => sendResponse({ ok: true, ...result }))
+      .catch((error) => sendResponse({ ok: false, error: error.message }));
+    return true;
+  }
+
+  if (message.type === "structure-content") {
+    structureContent(message.payload)
+      .then((blocks) => sendResponse({ ok: true, blocks }))
       .catch((error) => sendResponse({ ok: false, error: error.message }));
     return true;
   }
