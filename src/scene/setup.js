@@ -11,15 +11,20 @@ const MAX_SIDE = 900; // 저장 공간을 아끼려고 긴 변을 이 크기로 
 let current = null; // 지금 고친 캐릭터의 팩
 let segmenter = null;
 
-const msg = (text, isError) => { $("#msg").textContent = text || ""; $("#msg").classList.toggle("err", !!isError); };
+// 안내 문구는 방금 누른 곳 가까이에 띄운다. (캐릭터 카드 / 장소 카드)
+const msg = (text, isError, where = "#msg") => {
+  ["#msg", "#placeMsg"].forEach((sel) => { if (sel !== where) $(sel).textContent = ""; });
+  $(where).textContent = text || ""; $(where).classList.toggle("err", !!isError);
+};
 
 // ---------------------------------------------------------------- 저장
 async function allPacks() {
   const all = await chrome.storage.local.get(null);
-  return Object.entries(all).filter(([k]) => k.startsWith("scenepack:")).map(([, v]) => v).sort((a, b) => a.name.localeCompare(b.name));
+  return Object.entries(all).filter(([k]) => k.startsWith("scenepack:")).map(([, v]) => v).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0) || a.name.localeCompare(b.name));
 }
 async function savePack(pack) {
   pack.updatedAt = Date.now();
+  if (!pack.createdAt) pack.createdAt = pack.updatedAt + (savePack.n = (savePack.n || 0) + 1);
   await chrome.storage.local.set({ [scenePackKey(sceneCharId(pack.name))]: pack });
 }
 
@@ -105,15 +110,18 @@ async function bitmapToJpeg(bitmap) {
 // ---------------------------------------------------------------- 화면 그리기
 async function renderCharacters(selectName) {
   const packs = await allPacks();
-  const select = $("#charSelect");
-  select.innerHTML = packs.length
-    ? packs.map((p) => `<option value="${esc(p.name)}">${esc(p.name)} · 표정 ${Object.keys(p.emotions || {}).length} · 장소 ${Object.keys(p.places || {}).length}</option>`).join("")
-    : `<option value="">아직 등록한 캐릭터가 없어요</option>`;
   const name = selectName || (current && current.name) || (packs[0] && packs[0].name);
   current = packs.find((p) => p.name === name) || null;
-  if (current) select.value = current.name;
+  $("#charTabs").innerHTML = packs.length
+    ? packs.map((p) => {
+      const emo = Object.keys(p.emotions || {}).length, pl = Object.keys(p.places || {}).length;
+      const face = Object.values(p.emotions || {})[0];
+      return `<button type="button" role="tab" class="chip ${current && p.name === current.name ? "on" : ""}" data-name="${esc(p.name)}" aria-selected="${current && p.name === current.name}">
+        <span class="av">${face ? `<img src="${face.cut ? face.image : face.original}" alt="">` : esc(p.name.slice(0, 1))}</span>
+        <span class="nm">${esc(p.name)}</span><small>표정 ${emo} · 장소 ${pl}</small></button>`;
+    }).join("")
+    : `<p class="chip empty">아직 캐릭터가 없어요. 아래에 이름을 적어 추가해 주세요.</p>`;
   $("#editor").hidden = !current;
-  $("#removeChar").hidden = !current;
   if (current) renderEditor();
 }
 
@@ -217,7 +225,8 @@ $("#addPlace").addEventListener("click", async () => {
   current.places[key] = { label, image: await bitmapToJpeg(await fileToBitmap(file)) };
   await savePack(current);
   $("#placeLabel").value = "";
-  msg(`"${label}" 배경을 등록했어요.`);
+  $("#addPlace").setAttribute("aria-disabled", "true");
+  msg(`"${label}" 배경을 등록했어요.`, false, "#placeMsg");
   renderCharacters(current.name);
 });
 
@@ -235,6 +244,7 @@ $("#addChar").addEventListener("click", async () => {
   const packs = await allPacks();
   if (!packs.some((p) => p.name === name)) await savePack({ name, emotions: {}, places: {} });
   $("#charName").value = "";
+  $("#addChar").setAttribute("aria-disabled", "true");
   msg(`${name}을(를) 추가했어요. 표정 칸을 눌러 이미지를 올려 주세요.`);
   renderCharacters(name);
 });
@@ -250,46 +260,45 @@ $("#removeChar").addEventListener("click", async (event) => {
   renderCharacters();
 });
 
-$("#charSelect").addEventListener("change", (event) => renderCharacters(event.target.value));
+$("#charTabs").addEventListener("click", (event) => {
+  const chip = event.target.closest("[data-name]");
+  if (chip) renderCharacters(chip.dataset.name);
+});
 $("#pvEmotion").addEventListener("change", renderPreview);
 $("#pvPlace").addEventListener("change", renderPreview);
 
-// 장면 팩 파일: 캐릭터 여러 명을 한 파일에 담는다.
-$("#exportPack").addEventListener("click", async () => {
+// 버튼은 입력이 있어야 켜진다. 꺼진(회색) 버튼을 누르면 무엇이 필요한지 알려 준다.
+// disabled 대신 aria-disabled를 써야 누른 것을 알 수 있다.
+function bindJoin(inputSel, buttonSel, need, where) {
+  const input = $(inputSel), button = $(buttonSel);
+  const sync = () => button.setAttribute("aria-disabled", String(!input.value.trim()));
+  input.addEventListener("input", sync);
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") button.click(); });
+  button.addEventListener("click", (e) => {
+    if (button.getAttribute("aria-disabled") !== "true") return;
+    e.stopImmediatePropagation();
+    msg(need, true, where);
+    input.focus();
+  }, true);
+  sync();
+}
+bindJoin("#charName", "#addChar", "캐릭터 이름을 먼저 적어 주세요.");
+bindJoin("#placeLabel", "#addPlace", "장소 이름을 먼저 적어 주세요. 예) 강의실, 카페", "#placeMsg");
+
+// 편집 화면에서 "장면 설정"으로 열었으면, 그 작품의 캐릭터를 미리 만들어 두고 첫 캐릭터로 시작한다.
+async function importFromPlot() {
+  const { "scene:import": data } = await chrome.storage.local.get("scene:import");
+  if (!data || !Array.isArray(data.characters)) return null;
+  await chrome.storage.local.remove("scene:import");
   const packs = await allPacks();
-  if (!packs.length) return msg("내보낼 캐릭터가 없어요.", true);
-  const blob = new Blob([JSON.stringify({ format: "zeta-stage-scene-pack", version: 1, characters: packs })], { type: "application/json" });
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = `장면팩-${packs.map((p) => p.name).join("-").slice(0, 40)}.json`;
-  link.click();
-  URL.revokeObjectURL(link.href);
-  msg(`캐릭터 ${packs.length}명의 장면 팩을 내보냈어요.`);
-});
-
-$("#importPack").addEventListener("click", () => { $("#packFile").value = ""; $("#packFile").click(); });
-$("#packFile").addEventListener("change", async () => {
-  const file = $("#packFile").files[0];
-  if (!file) return;
-  try {
-    const data = JSON.parse(await file.text());
-    if (data.format !== "zeta-stage-scene-pack" || !Array.isArray(data.characters)) throw new Error("장면 팩 파일이 아니에요.");
-    // 이미지는 data URL만 받는다. (외부 주소를 불러오지 않게)
-    const isImage = (src) => typeof src === "string" && /^data:image\/(png|jpeg|webp);base64,/.test(src);
-    let count = 0;
-    for (const pack of data.characters) {
-      if (!pack || !pack.name) continue;
-      const emotions = {}, places = {};
-      for (const [k, v] of Object.entries(pack.emotions || {})) if (SCENE_EMOTIONS[k] && v && isImage(v.image) && isImage(v.original)) emotions[k] = { image: v.image, original: v.original, cut: !!v.cut };
-      for (const [k, v] of Object.entries(pack.places || {})) if (v && v.label && isImage(v.image)) places[k] = { label: String(v.label).slice(0, 30), image: v.image };
-      await savePack({ name: String(pack.name).slice(0, 40), emotions, places });
-      count++;
-    }
-    msg(`캐릭터 ${count}명의 장면을 가져왔어요.`);
-    renderCharacters(data.characters[0] && data.characters[0].name);
-  } catch (error) {
-    msg("가져오지 못했어요: " + error.message, true);
+  const added = [];
+  for (const ch of data.characters) {
+    if (!ch.name || packs.some((p) => p.name === ch.name)) continue;
+    await savePack({ name: ch.name, emotions: {}, places: {} });
+    added.push(ch.name);
   }
-});
+  if (added.length) msg(`작품 캐릭터 ${added.join(", ")}을(를) 불러왔어요. 표정 칸을 눌러 이미지를 올려 주세요.`);
+  return data.characters[0] && data.characters[0].name;
+}
 
-renderCharacters();
+importFromPlot().then((first) => renderCharacters(first || undefined));

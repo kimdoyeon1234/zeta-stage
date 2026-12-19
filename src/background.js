@@ -309,7 +309,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   // 편집 화면이나 설정 팝업에서 "장면 설정 열기"를 누르면 새 탭으로 연다.
   if (message.type === "open-scene-setup") {
-    chrome.tabs.create({ url: chrome.runtime.getURL("scene-setup.html") });
+    const characters = Array.isArray(message.characters) ? message.characters.filter((ch) => ch && typeof ch.name === "string" && ch.name.trim()).map((ch) => ({ name: ch.name.trim().slice(0, 40) })) : [];
+    const open = () => chrome.tabs.create({ url: chrome.runtime.getURL("scene-setup.html") });
+    if (characters.length) chrome.storage.local.set({ "scene:import": { characters, at: Date.now() } }).then(open);
+    else open();
     return false;
   }
 
