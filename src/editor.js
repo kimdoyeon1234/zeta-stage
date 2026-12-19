@@ -26,7 +26,7 @@ ZSC.editor = {
       <div class="${z.box}">
         <section class="zsc-ed-entry-row">
           <div class="flex shrink flex-col gap-1">
-            <h4 class="${z.title}">템플릿으로 소개글 꾸미기</h4>
+            <h4 class="${z.title}">소개글 꾸미기</h4>
             <span class="${z.caption}">템플릿을 고르거나 AI로 새 디자인을 만들고, 블록으로 내용을 채워 소개글에 바로 넣어요.</span>
           </div>
           <button type="button" class="${z.primary}" data-action="studio">디자인 편집기</button>
