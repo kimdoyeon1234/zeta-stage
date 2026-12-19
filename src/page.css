@@ -246,3 +246,21 @@
 .zsc-st-genre[hidden] { display: none; }
 .zsc-st-howto { flex-basis: 100%; margin: 0 0 4px; color: rgba(255, 255, 255, .6); font-size: 12px; line-height: 1.6; }
 .zsc-st-howto b { color: #e5e5e5; margin-right: 6px; }
+
+/* 기본 템플릿 색 설정 */
+.zsc-st-colors { margin: 4px 0 12px; padding: 12px; border-radius: 12px; background: var(--zsc-card, #1e1e20); }
+.zsc-st-colors-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; font-size: 13px; }
+.zsc-st-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.zsc-st-preset { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 20px; border: 1px solid rgba(255, 255, 255, .15); background: transparent; color: #eee; font: inherit; font-size: 12px; cursor: pointer; }
+.zsc-st-preset.zsc-st-on { border-color: var(--zsc-primary, #6728ff); background: rgba(103, 40, 255, .15); }
+.zsc-st-sw { display: inline-flex; }
+.zsc-st-sw i { width: 12px; height: 12px; border-radius: 50%; margin-left: -3px; border: 1px solid rgba(0, 0, 0, .35); }
+.zsc-st-sw i:first-child { margin-left: 0; }
+.zsc-st-pickers { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.zsc-st-pickers label { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: rgba(255, 255, 255, .6); }
+.zsc-st-pickers input[type="color"] { display: block; width: 100%; height: 32px; min-height: 32px; padding: 0 !important; box-sizing: border-box; border: 1px solid rgba(255, 255, 255, .15); border-radius: 8px; background: none; cursor: pointer; }
+.zsc-st-pickers .zsc-st-glow { grid-column: 1 / -1; flex-direction: row; gap: 10px; }
+.zsc-st-pickers .zsc-st-glow input { flex: 1; accent-color: var(--zsc-primary, #6728ff); }
+.zsc-st-pickers input[type="color"] { -webkit-appearance: none; appearance: none; }
+.zsc-st-pickers input[type="color"]::-webkit-color-swatch-wrapper { padding: 3px; }
+.zsc-st-pickers input[type="color"]::-webkit-color-swatch { border: none; border-radius: 5px; }

@@ -20,6 +20,7 @@ Object.assign(ZSC.studio, {
           <section>
             <h4>1. 디자인 <span class="zsc-hint">고르면 그 디자인에 맞게 아래 블록 구성이 바뀌어요</span></h4>
             <div class="zsc-st-designs"></div>
+            <div class="zsc-st-colors" hidden></div>
             <div class="zsc-st-row">
               <button class="zsc-btn" data-action="market">디자인 마켓</button>
               <button class="zsc-btn" data-action="ai-design">✨ AI로 새 디자인</button>
@@ -92,12 +93,13 @@ Object.assign(ZSC.studio, {
 
     const output = () => {
       const md = this.serialize(state.blocks, state.tokens);
-      return state.design ? md + this.encodeMark(state.design) : md;
+      return state.design ? md + this.encodeMark(state.design, design && design.colors ? state.colors : null) : md;
     };
     const renderDesign = async () => {
       const box = $(".zsc-st-design");
       if (!design) { box.innerHTML = `<p class="zsc-st-empty">디자인을 고르지 않았어요. 확장 사용자도 일반 독자와 같은 글을 봐요.</p>`; lastDesignKey = ""; return; }
       const content = this.toContent(state.blocks);
+      if (design.colors && state.colors) content.theme = state.colors;
       const key = design.id + JSON.stringify(content);
       if (key === lastDesignKey) return;
       lastDesignKey = key;
@@ -147,6 +149,35 @@ Object.assign(ZSC.studio, {
       renderAddMenu();
       update();
     };
+    // 기본 템플릿은 색을 고를 수 있다: 프리셋 3개 + 배경·카드·글자·포인트·네온 색 + 네온 세기
+    const COLOR_LABELS = { bg: "배경", card: "카드", text: "글자", point: "포인트", glow: "네온" };
+    const sameTheme = (a, b) => a && b && this.THEME_KEYS.every((k) => a[k] === b[k]) && +a.g === +b.g;
+    const renderColors = () => {
+      const box = $(".zsc-st-colors");
+      box.hidden = !(design && design.colors);
+      if (box.hidden) { box.innerHTML = ""; return; }
+      if (!state.colors) state.colors = this.presetTheme(design.colors[0]);
+      const t = state.colors;
+      box.innerHTML = `
+        <div class="zsc-st-colors-head"><b>색 설정</b><span class="zsc-hint">기본 템플릿은 색을 바꿀 수 있어요</span></div>
+        <div class="zsc-st-presets">${design.colors.map((row, i) => `
+          <button class="zsc-st-preset ${sameTheme(t, this.presetTheme(row)) ? "zsc-st-on" : ""}" data-preset="${i}">
+            <span class="zsc-st-sw">${row.slice(1, 6).map((c) => `<i style="background:${esc(c)}"></i>`).join("")}</span>${esc(row[0])}
+          </button>`).join("")}
+        </div>
+        <div class="zsc-st-pickers">${this.THEME_KEYS.map((k) => `
+          <label>${COLOR_LABELS[k]}<input type="color" data-color="${k}" value="${esc(t[k])}"></label>`).join("")}
+          <label class="zsc-st-glow">네온 세기<input type="range" min="0" max="1" step="0.05" data-color="g" value="${esc(String(t.g))}"></label>
+        </div>`;
+    };
+    $(".zsc-st-colors").addEventListener("input", (event) => {
+      const k = event.target.dataset.color;
+      if (!k || !state.colors) return;
+      state.colors = Object.assign({}, state.colors, { [k]: k === "g" ? Number(event.target.value) : event.target.value });
+      modal.querySelectorAll("[data-preset]").forEach((b) => b.classList.toggle("zsc-st-on", sameTheme(state.colors, this.presetTheme(design.colors[b.dataset.preset]))));
+      update();
+    });
+
     const setDesign = async (id) => {
       const before = state.design;
       state.design = id || null;
@@ -154,12 +185,13 @@ Object.assign(ZSC.studio, {
       view.mode = state.design ? "design" : "plain";
       lastDesignKey = "";
       // 디자인마다 블록 구성이 달라서, 고른 디자인 순서로 블록을 다시 짠다. 이미 쓴 내용은 같은 종류 블록으로 옮긴다.
+      if (before !== state.design) state.colors = design && design.colors ? this.presetTheme(design.colors[0]) : null;
       if (design && design.sample && before !== state.design) {
         state.blocks = this.recompose(state.blocks, design.sample);
         msg(`"${design.name}" 구성으로 블록을 바꿨어요. 쓴 내용은 그대로 옮겼어요.`);
       }
       modal.querySelectorAll("[data-design]").forEach((b) => b.classList.toggle("zsc-st-on", b.dataset.design === (state.design || "")));
-      syncView(); renderBlocks();
+      renderColors(); syncView(); renderBlocks();
     };
 
     modal.querySelectorAll("[data-token]").forEach((sel) => sel.addEventListener("change", () => {
@@ -204,6 +236,10 @@ Object.assign(ZSC.studio, {
       const action = target.dataset.action;
       if (action === "close") { update(); modal.remove(); }
       if (target.dataset.design !== undefined) setDesign(target.dataset.design);
+      if (target.dataset.preset !== undefined && design && design.colors) {
+        state.colors = this.presetTheme(design.colors[Number(target.dataset.preset)]);
+        renderColors(); update();
+      }
       if (target.dataset.mode) { view.mode = target.dataset.mode; syncView(); }
       if (target.dataset.width) { view.width = Number(target.dataset.width); syncView(); }
       if (action === "add-menu") $(".zsc-st-addmenu").hidden = !$(".zsc-st-addmenu").hidden;
@@ -274,6 +310,7 @@ Object.assign(ZSC.studio, {
     });
 
     design = await this.findDesign(state.design);
+    renderColors();
     syncTokens();
     syncView();
     renderBlocks();
