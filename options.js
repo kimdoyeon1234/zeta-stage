@@ -8,7 +8,7 @@ const status = document.getElementById("status");
 
 const HELP = {
   gemini: 'Google AI Studio → "Get API key"에서 무료로 만들 수 있어요.',
-  claude: "console.anthropic.com에서 만들 수 있어요 (유료).",
+  claude: "console.anthropic.com → API Keys에서 만들 수 있어요. 크레딧 충전이 필요해요.",
 };
 
 function refresh() {
@@ -18,7 +18,7 @@ function refresh() {
 }
 
 chrome.storage.local.get(["provider", "apiKey", "geminiModel"]).then((saved) => {
-  providerSelect.value = saved.provider || "gemini";
+  providerSelect.value = saved.provider || "claude";
   modelInput.value = saved.geminiModel || "";
   if (saved.apiKey) keyInput.placeholder = "저장된 키가 있어요 (바꾸려면 새로 입력)";
   refresh();
