@@ -7,19 +7,24 @@
   flex-wrap: wrap;
 }
 
+/* 색과 글꼴은 제타 화면에서 읽어 온 CSS 변수(ZSC.util.applyZetaTheme)를 쓴다. 버튼 모양은 제타 "임시저장/발행" 버튼과 같게. */
 .zsc-btn {
-  border: 1px solid #444;
-  background: #262626;
-  color: #eee;
-  border-radius: 999px;
-  padding: 6px 14px;
-  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  border: 0;
+  background: var(--zsc-btn, #2c2c2e);
+  color: #fff;
+  border-radius: 6px;
+  padding: 0 12px;
+  font: 500 14px/1 var(--zsc-font, inherit);
   cursor: pointer;
+  white-space: nowrap;
 }
-.zsc-btn:hover { background: #333; }
-.zsc-btn:disabled { opacity: 0.6; cursor: wait; }
-.zsc-primary { background: #7b3ff2; border-color: #7b3ff2; color: #fff; }
-.zsc-primary:hover { background: #8d55ff; }
+.zsc-btn:hover { filter: brightness(0.85); }
+.zsc-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.zsc-primary { background: var(--zsc-primary, #6728ff); }
 
 .zsc-frame-box { width: 100%; }
 .zsc-frame {
@@ -43,10 +48,11 @@
 }
 .zsc-modal-card {
   width: min(520px, 92vw);
-  background: #1f1f1f;
+  background: var(--zsc-card, #1e1e20);
   color: #eee;
-  border: 1px solid #333;
-  border-radius: 16px;
+  font-family: var(--zsc-font, inherit);
+  border: 0;
+  border-radius: 12px;
   padding: 20px;
   font-size: 14px;
   max-height: 90vh;
@@ -57,19 +63,22 @@
 .zsc-vibe {
   width: 100%;
   box-sizing: border-box;
-  background: #141414;
-  color: #eee;
-  border: 1px solid #444;
-  border-radius: 10px;
+  background: var(--zsc-btn, #2c2c2e);
+  color: #fff;
+  border: 1px solid transparent;
+  border-radius: 6px;
   padding: 10px;
-  font-size: 14px;
+  font: 14px/1.5 var(--zsc-font, inherit);
+  outline: none;
   resize: vertical;
 }
 .zsc-label { display: block; margin: 10px 0 4px; font-size: 13px; font-weight: 600; }
 .zsc-content {
-  width: 100%; box-sizing: border-box; background: #141414; color: #eee;
-  border: 1px solid #444; border-radius: 10px; padding: 10px; font-size: 13px; resize: vertical;
+  width: 100%; box-sizing: border-box; background: var(--zsc-btn, #2c2c2e); color: #fff; outline: none;
+  border: 1px solid transparent; border-radius: 6px; padding: 10px; font: 13px/1.5 var(--zsc-font, inherit); resize: vertical;
 }
+.zsc-vibe:focus, .zsc-content:focus { border-color: var(--zsc-primary, #6728ff); }
+.zsc-options input { accent-color: var(--zsc-primary, #6728ff); }
 .zsc-options { display: grid; gap: 6px; margin: 12px 0; color: #ccc; font-size: 13px; }
 .zsc-options label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
 .zsc-error { color: #ff7b7b; font-size: 13px; margin: 0 0 8px; }
@@ -80,32 +89,62 @@
 .zsc-profile-box { margin: 8px 0 16px; }
 
 /* ---------- 편집 페이지: 제타 스테이지 카드 ---------- */
-.zsc-ed-entry { display: flex; flex-direction: column; gap: 8px; margin-top: 24px; }
-.zsc-ed-entry h3 { margin: 0; font-size: 16px; font-weight: 700; color: #e5e5e5; }
-.zsc-ed-entry-box { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px; border-radius: 12px; background: #232323; border: 1px solid rgba(139, 92, 246, .45); }
-.zsc-ed-entry-box b { color: #eee; font-size: 14px; }
-.zsc-ed-entry-box p { margin: 4px 0 0; color: rgba(255, 255, 255, .5); font-size: 12px; line-height: 1.5; }
+/* 색·글꼴은 제타 클래스(ZSC.util.ZETA_CLASS)가 맡고, 여기서는 배치만 정한다. */
+.zsc-ed-entry-row { display: flex; flex-direction: row; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 16px; }
+.zsc-ed-entry-row > div:first-child { flex: 1 1 220px; min-width: 0; }
+.zsc-ed-entry-row + .zsc-ed-entry-row { padding-top: 16px; border-top: 1px solid rgba(255, 255, 255, .06); }
 
 /* ---------- 편집기 ---------- */
-.zsc-ed { position: fixed; inset: 0; z-index: 2147483000; display: grid; grid-template-columns: minmax(380px, 460px) 1fr; background: rgba(0, 0, 0, .7); color: #eee; font-size: 14px; }
-.zsc-ed-panel { display: flex; flex-direction: column; background: #181818; min-height: 0; border-right: 1px solid #2c2c2c; }
+.zsc-ed { position: fixed; inset: 0; z-index: 2147483000; display: grid; grid-template-columns: minmax(380px, 460px) 1fr; background: rgba(0, 0, 0, .7); color: #eee; font-size: 14px; font-family: var(--zsc-font, inherit); }
+.zsc-ed-panel { display: flex; flex-direction: column; background: #121212; min-height: 0; border-right: 1px solid #2c2c2c; }
 .zsc-ed-panel header, .zsc-ed-panel footer { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid #2c2c2c; }
 .zsc-ed-panel header b { flex: 1; }
 .zsc-ed-panel footer { border-top: 1px solid #2c2c2c; border-bottom: 0; flex-wrap: wrap; }
 .zsc-ed-panel footer .zsc-ed-msg { flex-basis: 100%; margin: 0; }
 .zsc-ed-scroll { flex: 1; overflow-y: auto; padding: 4px 16px 16px; }
 .zsc-ed-scroll section { padding: 12px 0; border-bottom: 1px solid #262626; }
-.zsc-ed-scroll h4 { margin: 4px 0 10px; color: #a78bfa; font-size: 14px; }
+.zsc-ed-scroll h4 { margin: 4px 0 10px; color: #e5e5e5; font-size: 15px; font-weight: 600; }
 .zsc-ed label { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; color: #bbb; font-size: 13px; }
-.zsc-ed input:not([type="range"]):not([type="file"]), .zsc-ed textarea, .zsc-ed select { width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; border: 1px solid #333; background: #222; color: #eee; font: inherit; }
+.zsc-ed input:not([type="range"]):not([type="file"]), .zsc-ed textarea, .zsc-ed select { width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 6px; border: 1px solid transparent; background: var(--zsc-btn, #2c2c2e); color: #fff; font: inherit; outline: none; }
+.zsc-ed input:focus, .zsc-ed textarea:focus, .zsc-ed select:focus { border-color: var(--zsc-primary, #6728ff); }
 .zsc-ed input[type="file"] { color: #aaa; font-size: 12px; }
 .zsc-ed-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
 .zsc-ed-msg { color: #bbb; font-size: 12px; margin: 6px 0 0; min-height: 1em; }
 .zsc-ed-msg.zsc-error { color: #ff8a8a; }
-.zsc-ed-char { padding: 12px; margin-bottom: 10px; border-radius: 10px; background: #202020; }
+.zsc-ed-char { padding: 12px; margin-bottom: 10px; border-radius: 12px; background: var(--zsc-card, #1e1e20); }
 .zsc-ed-char-row { display: flex; gap: 8px; }
 .zsc-ed-char-row > * { flex: 1; }
 .zsc-ed-preview { display: flex; flex-direction: column; min-height: 0; background: #0d0d0d; }
 .zsc-ed-preview-bar { padding: 12px 16px; border-bottom: 1px solid #2c2c2c; }
 .zsc-ed-preview-frame { flex: 1; overflow-y: auto; padding: 16px; }
 .zsc-ed-preview-frame iframe { width: 100%; max-width: 640px; display: block; margin: 0 auto; border: 0; }
+
+/* ---------- Creator Studio ---------- */
+.zsc-ed-entry-actions { display: flex; flex-direction: row; flex-wrap: wrap; gap: 6px; }
+.zsc-ed-ai-preview { border-radius: 12px; overflow: hidden; background: #0d0d0d; }
+.zsc-st-templates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.zsc-st-tpl { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 12px; border: 1px solid transparent; background: var(--zsc-card, #1e1e20); color: #eee; text-align: left; cursor: pointer; font: inherit; }
+.zsc-st-tpl:hover { border-color: var(--zsc-primary, #6728ff); }
+.zsc-st-tpl span { color: rgba(255, 255, 255, .5); font-size: 12px; }
+.zsc-st-block-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.zsc-st-block-head b { flex: 1; color: #e5e5e5; font-size: 13px; font-weight: 600; }
+.zsc-st-block-head .zsc-btn { padding: 2px 8px; }
+.zsc-st-bar { display: flex; align-items: center; gap: 8px; }
+.zsc-st-bar .zsc-btn { padding: 4px 10px; }
+.zsc-st-bar .zsc-btn { height: 26px; border-radius: 8px; font-size: 12px; background: transparent; color: rgba(255,255,255,.5); }
+.zsc-st-bar .zsc-st-on { background: var(--zsc-btn, #2c2c2e); color: #fff; }
+.zsc-st-count { margin-left: auto; color: #aaa; font-size: 12px; }
+.zsc-st-count.zsc-error { color: #ff8a8a; }
+.zsc-st-warn { max-width: 640px; margin: 0 auto 12px; padding-left: 18px; color: #fbbf24; font-size: 12px; }
+.zsc-st-warn:empty { display: none; }
+.zsc-st-md { max-width: 640px; margin: 0 auto; padding: 20px; border-radius: 12px; background: var(--zsc-card, #1e1e20); color: #e5e5e5; font-size: 15px; line-height: 1.7; word-break: keep-all; transition: max-width .2s; }
+.zsc-st-md.zsc-st-mobile { max-width: 390px; font-size: 14px; }
+.zsc-st-md h1 { font-size: 24px; margin: 0 0 8px; }
+.zsc-st-md h2 { font-size: 19px; margin: 20px 0 8px; }
+.zsc-st-md h3 { font-size: 16px; margin: 16px 0 6px; }
+.zsc-st-md p { margin: 0 0 12px; }
+.zsc-st-md blockquote { margin: 0 0 12px; padding: 4px 12px; border-left: 3px solid #555; color: #bbb; }
+.zsc-st-md hr { border: 0; border-top: 1px solid #444; margin: 16px 0; }
+.zsc-st-md img { max-width: 100%; border-radius: 8px; }
+.zsc-st-md code { padding: 1px 4px; border-radius: 4px; background: #2a2a2a; }
+.zsc-st-md ul, .zsc-st-md ol { margin: 0 0 12px; padding-left: 20px; }
