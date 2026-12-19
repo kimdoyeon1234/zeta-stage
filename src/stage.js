@@ -56,9 +56,6 @@ ZSC.stage = {
     const toolbar = document.createElement("div");
     toolbar.className = "zsc-toolbar";
     toolbar.innerHTML = `
-      ${sectionId === "character" ? `
-        <button class="zsc-btn" data-action="profile">📋 프로필로 정리</button>
-        <button class="zsc-btn" data-action="profile-refresh" hidden>다시 정리</button>` : ""}
       <button class="zsc-btn" data-action="toggle" hidden>원본 보기</button>
       <button class="zsc-btn" data-action="export" hidden>HTML 저장</button>
       <span class="zsc-status" hidden></span>

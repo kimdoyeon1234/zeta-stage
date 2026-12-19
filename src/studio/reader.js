@@ -8,22 +8,35 @@ ZSC.reader = {
     if (ZSC.util.isProfilePage()) {
       const heading = ZSC.util.findHeading("소개");
       if (!heading) return;
-      const original = this.findOriginal(heading);
+      const box = this.findOriginal(heading);
+      const first = box && box.querySelector(".body1");
+      const original = first && this.introBox(first, box.parentElement);
       if (original) await this.overlay(original, { checkStorage: true });
       return;
     }
     // 편집 화면: 오른쪽 "플롯 프로필" 미리보기의 소개글 칸
     if (/\/plots\/[^/]+\/edit/.test(location.pathname)) {
       const anchor = document.querySelector('[data-preview-anchor="long-description"]');
-      const original = anchor && anchor.querySelector(".body1");
+      const first = anchor && anchor.querySelector(".body1");
+      const original = first && this.introBox(first, anchor);
       if (original) await this.overlay(original, { checkStorage: false });
     }
+  },
+
+  // 소개글에 넣은 직후: 제타 미리보기가 새 글과 사진으로 바뀌는 동안 몇 번 다시 그린다.
+  refresh() {
+    [300, 1500, 3500, 7000].forEach((ms) => setTimeout(() => {
+      document.querySelectorAll("[data-zsd-sig]").forEach((el) => { delete el.dataset.zsdSig; });
+      this.mount();
+    }, ms));
   },
 
   // 글이 바뀌었을 때만 다시 그린다. 글 끝의 표시까지 비교해야 색·순서만 바뀐 것도 알아챈다.
   async overlay(original, { checkStorage }) {
     const text = original.textContent;
-    const sig = text.length + ":" + text.slice(-600);
+    // 사진 칸은 글보다 늦게 생기기도 해서, 사진 주소까지 같이 비교해야 사진이 들어온 뒤 다시 그린다.
+    const srcs = [...original.querySelectorAll("img")].map((img) => img.getAttribute("src") || "").join("|");
+    const sig = text.length + ":" + text.slice(-600) + ":" + srcs;
     if (original.dataset.zsdSig === sig) return;
     original.dataset.zsdSig = sig;
     const parent = original.parentElement;
@@ -104,8 +117,21 @@ ZSC.reader = {
     [el, ...(this.photos || [])].forEach((x) => { x.hidden = on; x.style.display = on ? "none" : ""; });
   },
 
-  // 소개글 글 칸 뒤에 이어지는 제타 이미지 칸들 (순서대로)
+  // 소개글은 글 칸(.body1)과 이미지 칸이 번갈아 나온다. 그 칸들을 모두 감싸는 가장 안쪽 상자를 원문으로 잡는다.
+  // (글 칸 하나뿐이면 그 글 칸 자체)
+  introBox(first, limit) {
+    // 위로 올라가다가 소개글 밖 제목("소개", "캐릭터" 등)이 있는 상자를 만나면 멈춘다.
+    // 편집 미리보기에는 소개글 아래 캐릭터 카드(.body1)도 같이 있어서, 글 칸 수로 세면 너무 멀리 올라간다.
+    const pageHeading = (el) => [...el.children].some((c) => /^H[1-4]$/.test(c.tagName) || (c.querySelector("h1, h2, h3, h4") && ![...c.querySelectorAll("h1, h2, h3, h4")].every((h) => h.closest(".body1"))));
+    let el = first;
+    while (el.parentElement && el.parentElement !== limit && !pageHeading(el.parentElement)) el = el.parentElement;
+    return el;
+  },
+
+  // 원문 안의 제타 이미지 칸들 (순서대로). 예전처럼 글 칸 뒤에 따로 붙은 경우도 찾는다.
   photoItems(original) {
+    const inside = [...original.children].filter((el) => el.querySelector("img") && !el.querySelector(".body1, h1, h2, h3, h4"));
+    if (inside.length) return inside;
     let node = original;
     for (let level = 0; level < 3 && node && node.parentElement; level++) {
       const items = [];
