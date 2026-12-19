@@ -85,6 +85,13 @@ Object.assign(ZSC.studio, {
     });
   },
 
+  // 제타 화면의 이미지 주소에는 작은 썸네일 크기(w=48)와 secret 값이 붙어 있다.
+  // 뒤에 붙은 값을 떼면 원본 크기 이미지가 나온다.
+  fullImage(url) {
+    const u = String(url || "");
+    return /^https:\/\/image\.zeta-ai\.io\//.test(u) ? u.split("?")[0] : u;
+  },
+
   parseTags(text) { return (String(text || "").match(/#[^\s#]+/g) || []).map((t) => t.slice(1)); },
 
   // "성격: 도도함, 허당" 같은 줄은 성격 칩(traits)으로 따로 뺀다.
@@ -185,7 +192,7 @@ Object.assign(ZSC.studio, {
       if (el.closest("blockquote") && el.tagName !== "BLOCKQUOTE") continue;
       if (el.parentElement && el.parentElement.closest("ul, ol")) continue;
       // 사진: 인물 이름 바로 아래 사진은 그 인물 사진, 나머지는 소개글 사진으로 모은다.
-      const pics = el.tagName === "P" ? [...el.querySelectorAll("img")].map((img) => ({ url: img.currentSrc || img.src, caption: img.alt || "" })).filter((x) => /^https?:/.test(x.url)) : [];
+      const pics = el.tagName === "P" ? [...el.querySelectorAll("img")].map((img) => ({ url: this.fullImage(img.currentSrc || img.src), caption: img.alt || "" })).filter((x) => /^https?:/.test(x.url)) : [];
       for (const pic of pics) {
         if (current && !current.image && !current.desc && !current.info.length) current.image = pic.url;
         else c.images.push(pic);
