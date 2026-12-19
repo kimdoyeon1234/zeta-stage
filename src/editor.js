@@ -26,24 +26,11 @@ ZSC.editor = {
       <div class="${z.box}">
         <section class="zsc-ed-entry-row">
           <div class="flex shrink flex-col gap-1">
-            <h4 class="${z.title}">템플릿으로 소개글 꾸미기</h4>
-            <span class="${z.caption}">장르 템플릿과 블록으로 소개글을 만들고 마크다운으로 바로 넣어요.
-확장이 없는 독자에게도 그대로 보여요.</span>
+            <h4 class="${z.title}">소개글 꾸미기</h4>
+            <span class="${z.caption}">템플릿을 고르거나 AI로 새 디자인을 만들고, 블록으로 내용을 채워 소개글에 바로 넣어요.</span>
           </div>
           <button type="button" class="${z.primary}" data-action="studio">디자인 편집기</button>
         </section>
-        <section class="zsc-ed-entry-row">
-          <div class="flex shrink flex-col gap-1">
-            <h4 class="${z.title}">AI로 꾸미기</h4>
-            <span class="${z.caption}">원하는 느낌을 적으면 AI가 소개글과 캐릭터를 함께 읽고 게임 오프닝 같은 연출로 만들어요.</span>
-            <span class="${z.caption} zsc-ed-entry-status"></span>
-          </div>
-          <div class="zsc-ed-entry-actions">
-            <button type="button" class="${z.primary}" data-action="ai">AI로 꾸미기</button>
-            <button type="button" class="${z.secondary}" data-action="open">세부 편집</button>
-          </div>
-        </section>
-        <div class="zsc-ed-ai-preview" hidden></div>
       </div>`;
     section.after(card);
     card.addEventListener("click", (event) => {
@@ -53,7 +40,6 @@ ZSC.editor = {
       if (button.dataset.action === "open") this.open();
       if (button.dataset.action === "ai") this.openAi(card);
     });
-    this.updateEntryStatus(card);
   },
 
   // 처음 만든 "AI로 꾸미기"(원하는 느낌 → 연출)를 편집 화면에서 실행한다.
@@ -86,6 +72,7 @@ ZSC.editor = {
   },
 
   async updateEntryStatus(card) {
+    if (!card.querySelector(".zsc-ed-entry-status")) return;
     const saved = await ZSC.util.get(ZSC.stage.storageKey("intro"), null);
     card.querySelector(".zsc-ed-entry-status").textContent = saved
       ? `저장된 연출이 있어요 (${new Date(saved.createdAt).toLocaleString("ko-KR")})`

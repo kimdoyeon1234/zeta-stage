@@ -9,28 +9,11 @@ ZSC.stage = {
       heading: "소개",
       placeholder: "예) 에브리타임 경영학과 게시판에 익명 글이 올라온 화면처럼. 공감·스크랩 수는 알아서. 댓글을 다 읽으면 단톡방 알림이 뜨게.",
       contentPlaceholder: "예)\n[게시글] 글쓴이: 익명 / 제목: 경영학과 차예서 아는 사람?\n본문: 이번에 과수석으로 들어온 1학년 있잖아...\n[댓글]\n익명1: 아 그 냉미녀? 과 OT 때 아무하고도 말 안 하던데\n익명2: 사는 곳까지 묻는 건 좀 선 넘었다 ㅋㅋ\n[단톡방 알림] 차예서: 에브리타임에 제 얘기 쓴 사람, 누군지 압니다.",
-      options: [
-        "들어가기 전 봉인·문·커튼 같은 열기 연출",
-        "클릭하면 나오는 숨은 페이지(비밀 설정)",
-        "독자가 자기 이름이나 역할을 넣으면 문장이 바뀌는 부분",
-        "웹툰 컷처럼 장면을 나눠 보여 주기",
-        "게시글·문자·편지처럼 이야기 속 물건 모양으로 보여 주기",
-        "캐릭터를 신분증·학생증·명함 같은 프로필 카드로",
-        "캐릭터 사진 위 날씨·빛 효과(눈, 비, 벚꽃, 반짝임)",
-        "성격·대사를 눌러서 보는 카드",
-      ],
     },
     character: {
       heading: "캐릭터",
       placeholder: "예) 사진이 겨울이니까 눈이 내리고 사진이 바람에 살짝 흔들리게. 학생증 카드, 내 키와 나란히 서 보는 등신대 비교, 성격은 눌러서 뒤집는 카드로.",
       contentPlaceholder: "예)\n[학생증] 울림대학교 경영학과 1학년 / 학번 26-1001 / 168cm\n[성격 카드] 도도함 → \"내가 너한테 관심이라도 가져야 해?\"\n철벽 → \"용건만 말해.\"\n[숨은 카드] 고양이 사진을 몰래 저장해 둔 휴대폰 앨범",
-      options: [
-        "사진 위 날씨·빛 효과(눈, 비, 벚꽃, 반짝임)",
-        "프로필을 신분증·학생증·명함 같은 카드로",
-        "내 키와 비교하는 등신대",
-        "성격·대사를 눌러서 보는 카드",
-        "좋아하는 것·싫어하는 것·하루 동선을 그림으로",
-      ],
     },
   },
 
@@ -173,14 +156,11 @@ ZSC.stage = {
         <textarea class="zsc-vibe" rows="4"></textarea>
         <label class="zsc-label">안에 들어갈 내용 <span class="zsc-hint">(적은 글은 그대로 들어가요. 비우면 원래 글을 써요)</span></label>
         <textarea class="zsc-content" rows="7"></textarea>
-        <div class="zsc-options">
-          ${ctx.section.options.map((label, i) => `
-            <label><input type="checkbox" value="${i}"> ${ZSC.util.escape(label)}</label>
-          `).join("")}
-        </div>
         <p class="zsc-error" hidden></p>
         <div class="zsc-modal-actions">
+          <span class="zsc-hint zsc-draft-note"></span>
           <button class="zsc-btn" data-action="cancel">취소</button>
+          <button class="zsc-btn" data-action="draft">임시 저장</button>
           <button class="zsc-btn zsc-primary" data-action="go">만들기</button>
         </div>
       </div>
@@ -192,10 +172,26 @@ ZSC.stage = {
     contentInput.placeholder = ctx.section.contentPlaceholder;
     const errorBox = modal.querySelector(".zsc-error");
     vibeInput.focus();
+    // 임시 저장해 둔 글이 있으면 다시 채운다.
+    const draftKey = "aidraft:" + ZSC.util.getPlotId() + ":" + (ctx.sectionId || "intro");
+    const draftNote = modal.querySelector(".zsc-draft-note");
+    const stamp = (at) => new Date(at).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
+    ZSC.util.get(draftKey, null).then((d) => {
+      if (!d) return;
+      if (!vibeInput.value) vibeInput.value = d.vibe || "";
+      if (!contentInput.value) contentInput.value = d.content || "";
+      draftNote.textContent = `${stamp(d.at)}에 임시 저장한 글을 불러왔어요`;
+    });
 
     modal.addEventListener("click", async (event) => {
       const action = event.target.dataset.action;
       if (event.target === modal || action === "cancel") modal.remove();
+      if (action === "draft") {
+        const at = Date.now();
+        await ZSC.util.set(draftKey, { vibe: vibeInput.value, content: contentInput.value, at });
+        draftNote.textContent = `${stamp(at)} 임시 저장했어요`;
+        return;
+      }
       if (action !== "go") return;
 
       const vibe = vibeInput.value.trim();
@@ -204,9 +200,7 @@ ZSC.stage = {
         errorBox.textContent = "원하는 느낌을 한 줄이라도 적어 주세요.";
         return;
       }
-      const options = [...modal.querySelectorAll("input:checked")].map(
-        (box) => ctx.section.options[Number(box.value)]
-      );
+      const options = [];
 
       const goButton = event.target;
       goButton.disabled = true; // 생성 중 중복 요청 방지

@@ -2,7 +2,7 @@
 // - 기본 디자인: designs.js에 들어 있는 샘플
 // - 내 디자인: AI로 만들거나 받아 온 디자인 (chrome.storage.local)
 // - 마켓: 기본 디자인 + 내가 공개한 디자인 + 공유 코드로 받아 온 디자인
-// 과제 범위에서는 서버 없이 "공유 코드"로 주고받는다. 실제 서비스라면 같은 데이터 형식 그대로 서버 테이블에 올리면 된다.
+// 디자인은 "공유 코드"(디자인 데이터를 글자 한 줄로 만든 것)로 주고받는다.
 // 디자인은 sandbox 안에서만 실행되므로, 남이 만든 디자인도 제타 로그인 정보나 확장 기능에 접근할 수 없다.
 
 Object.assign(ZSC.studio, {
@@ -16,6 +16,16 @@ Object.assign(ZSC.studio, {
   },
 
   async myDesigns() { return ZSC.util.get(this.MINE_KEY, []); },
+
+  // 마켓에서 저장(스크랩)한 디자인 ID. 저장한 디자인은 디자인 목록과 마켓 맨 앞에 보인다.
+  SAVED_KEY: "designs:saved",
+  async savedIds() { return ZSC.util.get(this.SAVED_KEY, []); },
+  async toggleSaved(id) {
+    const list = await this.savedIds();
+    const next = list.includes(id) ? list.filter((x) => x !== id) : [id, ...list];
+    await ZSC.util.set(this.SAVED_KEY, next);
+    return next.includes(id);
+  },
 
   async saveDesign(design) {
     const list = await this.myDesigns();
@@ -43,9 +53,13 @@ Object.assign(ZSC.studio, {
   // 마켓 검색: 이름, 장르, 설명, 만든 사람에서 찾는다.
   async searchMarket(query) {
     const q = String(query || "").trim().toLowerCase();
+    const saved = await this.savedIds();
+    const rank = (d) => { const i = saved.indexOf(d.id); return i < 0 ? 1e6 : i; };
     return (await this.allDesigns())
       .filter((d) => d.builtin || d.published)
-      .filter((d) => !q || [d.name, d.genre, d.desc, d.author].join(" ").toLowerCase().includes(q));
+      .filter((d) => !q || [d.name, d.genre, d.desc, d.author].join(" ").toLowerCase().includes(q))
+      .map((d, i) => Object.assign({}, d, { saved: saved.includes(d.id), _i: i }))
+      .sort((a, b) => rank(a) - rank(b) || a._i - b._i);
   },
 
   // 공유 코드: 디자인 데이터를 그대로 문자열로 만든 것. (실행 코드가 아니라 sandbox에서만 쓰는 HTML)

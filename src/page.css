@@ -230,11 +230,16 @@
 /* 사진 칸 */
 .zsc-st-img { margin: 6px 0; }
 .zsc-st-img-label { display: block; margin-bottom: 4px; color: #bbb; font-size: 12px; }
-.zsc-st-img-row { display: flex; gap: 10px; align-items: flex-start; }
-.zsc-st-img-thumb { flex: none; display: flex; align-items: center; justify-content: center; width: 72px; height: 72px; border-radius: 8px; background: #2a2a2c; color: rgba(255, 255, 255, .4); font-size: 11px; overflow: hidden; }
-.zsc-st-img-thumb img { width: 100%; height: 100%; object-fit: cover; }
-.zsc-st-img-act { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.zsc-st-img-act .zsc-btn { align-self: flex-start; height: 28px; padding: 0 10px; font-size: 12px; cursor: pointer; }
+.zsc-st-img-pic { position: relative; width: 96px; height: 96px; border-radius: 10px; overflow: hidden; background: #2a2a2c; }
+.zsc-st-img-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.zsc-st-img-x { position: absolute; top: 5px; right: 5px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .65); cursor: pointer; opacity: 0; transition: opacity .15s; }
+.zsc-st-img-x::before, .zsc-st-img-x::after { content: ""; position: absolute; left: 50%; top: 50%; width: 10px; height: 1.6px; background: #fff; border-radius: 1px; }
+.zsc-st-img-x::before { transform: translate(-50%, -50%) rotate(45deg); }
+.zsc-st-img-x::after { transform: translate(-50%, -50%) rotate(-45deg); }
+.zsc-st-img-x:hover { background: rgba(0, 0, 0, .85); }
+.zsc-st-img-change { position: absolute !important; left: 0; right: 0; bottom: 0; margin: 0 !important; padding: 4px 0; text-align: center; font-size: 11px !important; color: #fff !important; background: rgba(0, 0, 0, .55); cursor: pointer; opacity: 0; transition: opacity .15s; }
+.zsc-st-img-pic:hover .zsc-st-img-x, .zsc-st-img-pic:hover .zsc-st-img-change { opacity: 1; }
+.zsc-st-file { height: 30px; padding: 0 12px; font-size: 12px; cursor: pointer; display: inline-flex !important; flex-direction: row !important; align-items: center; margin: 0 !important; color: #fff !important; }
 /* 미리보기 너비를 양옆 손잡이로 자유롭게 */
 .zsc-st-stage { position: relative; max-width: none; margin: 0 auto; transition: none; }
 .zsc-st-resize { position: absolute; top: 0; bottom: 0; width: 12px; cursor: ew-resize; z-index: 1; touch-action: none; }
@@ -248,19 +253,34 @@
 .zsc-st-howto b { color: #e5e5e5; margin-right: 6px; }
 
 /* 기본 템플릿 색 설정 */
-.zsc-st-colors { margin: 4px 0 12px; padding: 12px; border-radius: 12px; background: var(--zsc-card, #1e1e20); }
-.zsc-st-colors-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; font-size: 13px; }
-.zsc-st-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-.zsc-st-preset { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 20px; border: 1px solid rgba(255, 255, 255, .15); background: transparent; color: #eee; font: inherit; font-size: 12px; cursor: pointer; }
-.zsc-st-preset.zsc-st-on { border-color: var(--zsc-primary, #6728ff); background: rgba(103, 40, 255, .15); }
+.zsc-st-colors { margin: 4px 0 12px; border-radius: 12px; background: var(--zsc-card, #1e1e20); border: 1px solid rgba(255, 255, 255, .06); }
+.zsc-st-colors[hidden] { display: none; }
+.zsc-st-colors-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; font-size: 13px; cursor: pointer; list-style: none; user-select: none; }
+.zsc-st-colors-head::-webkit-details-marker { display: none; }
+.zsc-st-colors-name { flex: 1; color: rgba(255, 255, 255, .5); font-size: 12px; }
+.zsc-st-chev { width: 7px; height: 7px; border-right: 1.6px solid #aaa; border-bottom: 1.6px solid #aaa; transform: rotate(45deg); transition: transform .15s; margin-right: 4px; }
+.zsc-st-colors[open] .zsc-st-chev { transform: rotate(-135deg); }
+.zsc-st-colors-body { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 14px; }
 .zsc-st-sw { display: inline-flex; }
-.zsc-st-sw i { width: 12px; height: 12px; border-radius: 50%; margin-left: -3px; border: 1px solid rgba(0, 0, 0, .35); }
-.zsc-st-sw i:first-child { margin-left: 0; }
-.zsc-st-pickers { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
-.zsc-st-pickers label { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: rgba(255, 255, 255, .6); }
-.zsc-st-pickers input[type="color"] { display: block; width: 100%; height: 32px; min-height: 32px; padding: 0 !important; box-sizing: border-box; border: 1px solid rgba(255, 255, 255, .15); border-radius: 8px; background: none; cursor: pointer; }
-.zsc-st-pickers .zsc-st-glow { grid-column: 1 / -1; flex-direction: row; gap: 10px; }
-.zsc-st-pickers .zsc-st-glow input { flex: 1; accent-color: var(--zsc-primary, #6728ff); }
-.zsc-st-pickers input[type="color"] { -webkit-appearance: none; appearance: none; }
-.zsc-st-pickers input[type="color"]::-webkit-color-swatch-wrapper { padding: 3px; }
-.zsc-st-pickers input[type="color"]::-webkit-color-swatch { border: none; border-radius: 5px; }
+.zsc-st-sw { gap: 3px; }
+.zsc-st-sw i { display: block; width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); }
+.zsc-st-presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.zsc-st-preset { display: flex; flex-direction: column; gap: 6px; padding: 6px 6px 8px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .08); background: #151516; color: #ddd; font: inherit; font-size: 12px; cursor: pointer; text-align: center; }
+.zsc-st-preset:hover { border-color: rgba(255, 255, 255, .2); }
+.zsc-st-preset.zsc-st-on { border-color: var(--zsc-primary, #6728ff); box-shadow: 0 0 0 1px var(--zsc-primary, #6728ff); color: #fff; }
+.zsc-st-pv { display: block; height: 40px; border-radius: 6px; padding: 7px 9px; box-sizing: border-box; }
+.zsc-st-pv i { display: flex; flex-direction: column; gap: 4px; justify-content: center; height: 100%; border-radius: 4px; padding: 0 7px; box-sizing: border-box; }
+.zsc-st-pv b { display: block; width: 40%; height: 4px; border-radius: 2px; }
+.zsc-st-pv u { display: block; width: 75%; height: 3px; border-radius: 2px; opacity: .6; }
+.zsc-st-pickers { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.zsc-st-pickers label { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 11px; color: rgba(255, 255, 255, .6); cursor: pointer; }
+.zsc-st-dot { position: relative; width: 34px; height: 34px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(255, 255, 255, .18), inset 0 0 0 1px rgba(0, 0, 0, .25); overflow: hidden; }
+.zsc-st-pickers label:hover .zsc-st-dot { box-shadow: 0 0 0 2px var(--zsc-primary, #6728ff); }
+.zsc-ed .zsc-st-dot input[type="color"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; padding: 0; border: 0; }
+.zsc-ed .zsc-st-glow { display: flex; flex-direction: row; margin: 0; align-items: center; gap: 10px; font-size: 12px; color: rgba(255, 255, 255, .6); }
+.zsc-st-glow input { flex: 1; accent-color: var(--zsc-primary, #6728ff); }
+.zsc-st-glow em { font-style: normal; width: 36px; text-align: right; color: #fff; }
+
+.zsc-ico { display: inline-block; vertical-align: -2px; margin-right: 6px; color: #b9a6ff; }
+.zsc-st-mcard { cursor: pointer; border: 1px solid transparent; transition: border-color .15s; }
+.zsc-st-mcard:hover { border-color: rgba(103, 40, 255, .6); }
