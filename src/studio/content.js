@@ -8,15 +8,17 @@ Object.assign(ZSC.studio, {
     const c = this.emptyContent();
     // 블록 순서를 디자인에 넘긴다: [[종류, 번호], ...]
     const KINDS = { text: "sections", rules: "rules", character: "characters", ranks: "ranks", secret: "secrets", timeline: "timeline", timetable: "timetable",
-      chat: "chat", image: "images", relation: "relations", notice: "notices", start: "start", question: "question" };
-    const size = (k) => (["timeline", "timetable", "chat"].includes(k) ? (c[k].rows.length ? 1 : 0) : ["start", "question"].includes(k) ? (c[k] ? 1 : 0) : c[k].length);
+      chat: "chat", image: "images", relation: "relations", notice: "notices", start: "start", question: "question",
+      title: "head", hook: "head", tagline: "head", tags: "head" };
+    const size = (k) => (k === "head" ? (c.title || c.sub || c.hook.lines.length || c.hook.quote || c.tagline || c.tags.length ? 1 : 0)
+      : ["timeline", "timetable", "chat"].includes(k) ? (c[k].rows.length ? 1 : 0) : ["start", "question"].includes(k) ? (c[k] ? 1 : 0) : c[k].length);
     c.order = [];
     for (const b of blocks) {
       const kind = KINDS[b.type];
       const before = kind ? size(kind) : 0;
       this.addBlock(c, b);
       if (kind && size(kind) > before && !c.order.some((x) => x[0] === kind && x[1] === before)) {
-        if (["timeline", "timetable", "chat", "relations", "notices", "start", "question"].includes(kind)) { if (!c.order.some((x) => x[0] === kind)) c.order.push([kind, 0]); }
+        if (["head", "timeline", "timetable", "chat", "relations", "notices", "start", "question"].includes(kind)) { if (!c.order.some((x) => x[0] === kind)) c.order.push([kind, 0]); }
         else for (let i = before; i < size(kind); i++) c.order.push([kind, i]);
       }
     }
@@ -119,7 +121,7 @@ Object.assign(ZSC.studio, {
     const decoded = new TextDecoder().decode(bytes);
     return decoded.startsWith("zsd:") ? decoded.slice(4).split("|")[0] : null;
   },
-  ORDER_CODE: { sections: "s", rules: "r", characters: "c", ranks: "k", secrets: "x", timeline: "l", timetable: "t", chat: "m", images: "i", relations: "e", notices: "n", start: "a", question: "q" },
+  ORDER_CODE: { sections: "s", rules: "r", characters: "c", ranks: "k", secrets: "x", timeline: "l", timetable: "t", chat: "m", images: "i", relations: "e", notices: "n", start: "a", question: "q", head: "h" },
   packOrder(order) {
     if (!Array.isArray(order) || !order.length) return "";
     return order.map(([k, i]) => (this.ORDER_CODE[k] || "") + i).filter((x) => /^[a-z]\d+$/.test(x)).join(".");
