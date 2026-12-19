@@ -177,11 +177,14 @@ Object.assign(ZSC.studio, {
   },
 
   // 제타 소개글 입력창을 찾는다. "나만의 소개글 꾸미기"가 꺼져 있으면 켠 뒤 다시 찾는다.
+  // 실제 구조(2026-12): 본문은 textarea[name="about.contents.0.content"](최대 1만 자),
+  // 그 아래 캐릭터별 소개는 textarea[name="about.characters.N.description"]라서 본문 칸만 골라야 한다.
   async findIntroEditor() {
     const heading = ZSC.util.findHeading("소개글");
     const section = heading && (heading.closest("section") || heading.parentElement);
     if (!section) return null;
-    const find = () => section.querySelector("textarea, [contenteditable='true']");
+    const find = () => section.querySelector('textarea[name^="about.contents"]')
+      || section.querySelector('textarea:not([name^="about.characters"]), [contenteditable="true"]');
     if (find()) return find();
     const toggle = section.querySelector("section button[type='button']");
     if (!toggle) return null;
