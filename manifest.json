@@ -38,6 +38,7 @@
         "src/studio/preview.js",
         "src/studio/content.js",
         "src/studio/designs.js",
+        "src/studio/designs-genre.js",
         "src/studio/market.js",
         "src/studio/studio.js",
         "src/studio/reader.js",

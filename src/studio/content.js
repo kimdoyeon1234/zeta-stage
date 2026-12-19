@@ -84,8 +84,10 @@ Object.assign(ZSC.studio, {
   // 소개글 끝에 폭이 없는 문자(U+200B, U+200C)로 "zsd:디자인ID"를 적어 둔다. 사람 눈에는 보이지 않는다.
   MARK_START: "\u2060\u2063",
   MARK_END: "\u2063\u2060",
-  encodeMark(designId) {
-    const bits = [...new TextEncoder().encode("zsd:" + designId)].map((n) => n.toString(2).padStart(8, "0")).join("");
+  // 기본 템플릿은 작가가 고른 색도 같이 적는다: "zsd:디자인ID|배경,카드,글자,포인트,네온,네온세기"
+  encodeMark(designId, theme) {
+    const body = designId + (theme ? "|" + this.packTheme(theme) : "");
+    const bits = [...new TextEncoder().encode("zsd:" + body)].map((n) => n.toString(2).padStart(8, "0")).join("");
     return this.MARK_START + bits.replace(/0/g, "\u200b").replace(/1/g, "\u200c") + this.MARK_END;
   },
   decodeMark(text) {
@@ -97,7 +99,34 @@ Object.assign(ZSC.studio, {
     if (!/^[01]+$/.test(bits) || bits.length % 8) return null;
     const bytes = new Uint8Array(bits.match(/.{8}/g).map((b) => parseInt(b, 2)));
     const decoded = new TextDecoder().decode(bytes);
-    return decoded.startsWith("zsd:") ? decoded.slice(4) : null;
+    return decoded.startsWith("zsd:") ? decoded.slice(4).split("|")[0] : null;
+  },
+  decodeTheme(text) {
+    const s = String(text || "");
+    const i = s.lastIndexOf(this.MARK_START);
+    const j = s.lastIndexOf(this.MARK_END);
+    if (i < 0 || j <= i) return null;
+    const bits = s.slice(i + this.MARK_START.length, j).replace(/\u200b/g, "0").replace(/\u200c/g, "1");
+    if (!/^[01]+$/.test(bits) || bits.length % 8) return null;
+    const decoded = new TextDecoder().decode(new Uint8Array(bits.match(/.{8}/g).map((b) => parseInt(b, 2))));
+    const packed = decoded.startsWith("zsd:") ? decoded.split("|")[1] : "";
+    return packed ? this.unpackTheme(packed) : null;
+  },
+  THEME_KEYS: ["bg", "card", "text", "point", "glow"],
+  packTheme(t) {
+    return this.THEME_KEYS.map((k) => String(t[k] || "").replace("#", "")).join(",") + "," + Math.round((+t.g || 0) * 100) / 100;
+  },
+  unpackTheme(packed) {
+    const p = String(packed).split(",");
+    if (p.length !== 6 || !p.slice(0, 5).every((x) => /^[0-9a-f]{6}$/i.test(x))) return null;
+    const t = {};
+    this.THEME_KEYS.forEach((k, i) => { t[k] = "#" + p[i].toLowerCase(); });
+    t.g = Math.max(0, Math.min(1, parseFloat(p[5]) || 0));
+    return t;
+  },
+  // 디자인의 색 프리셋 한 줄([이름, 배경, 카드, 글자, 포인트, 네온, 세기])을 색 객체로
+  presetTheme(row) {
+    return { bg: row[1], card: row[2], text: row[3], point: row[4], glow: row[5], g: row[6] };
   },
 
   // ---------------------------------------------------------------- 작품 설명 화면 → 내용
