@@ -248,22 +248,26 @@ ZSC.stage = {
   },
 
   // 소개 페이지와 편집 화면 미리보기가 같이 쓰는 연출 표시 함수
-  async renderFrame(box, html) {
-    const data = await this.kitData();
-    box.innerHTML = "";
+  // extra: 디자인 템플릿처럼 추가로 넘길 데이터 (예: { content })
+  async renderFrame(box, html, extra) {
+    const data = Object.assign(await this.kitData(), extra || {});
+    const previous = box.querySelector("iframe");
     const frame = document.createElement("iframe");
     frame.className = "zsc-frame";
+    if (previous) frame.style.height = previous.style.height; // 다시 그릴 때 높이가 튀지 않게
     frame.src = chrome.runtime.getURL("sandbox.html");
+    box.innerHTML = "";
     box.appendChild(frame);
 
     const onMessage = (event) => {
+      if (!frame.isConnected) { window.removeEventListener("message", onMessage); return; }
       if (event.source !== frame.contentWindow) return;
       if (event.data.type === "zsc-ready") {
         frame.contentWindow.postMessage({ type: "zsc-render", html, data }, "*");
       }
       if (event.data.type === "zsc-height") {
         // 너무 길어지는 것을 막기 위해 최대 높이를 둔다.
-        frame.style.height = Math.min(Math.max(event.data.height, 200), 4000) + "px";
+        frame.style.height = Math.min(Math.max(event.data.height, 120), 8000) + "px";
       }
     };
     window.addEventListener("message", onMessage);

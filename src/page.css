@@ -23,6 +23,7 @@
   white-space: nowrap;
 }
 .zsc-btn:hover { filter: brightness(0.85); }
+.zsc-btn[hidden], .zsc-ed [hidden], .zsc-design [hidden] { display: none !important; }
 .zsc-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .zsc-primary { background: var(--zsc-primary, #6728ff); }
 
@@ -148,3 +149,58 @@
 .zsc-st-md img { max-width: 100%; border-radius: 8px; }
 .zsc-st-md code { padding: 1px 4px; border-radius: 4px; background: #2a2a2a; }
 .zsc-st-md ul, .zsc-st-md ol { margin: 0 0 12px; padding-left: 20px; }
+
+/* 디자인 고르기 */
+.zsc-st-designs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+.zsc-st-dcard { display: flex; flex-direction: column; gap: 2px; padding: 8px; border-radius: 12px; border: 1px solid transparent; background: var(--zsc-card, #1e1e20); color: #eee; text-align: left; cursor: pointer; font: inherit; min-width: 0; }
+.zsc-st-dcard i, .zsc-st-mcard > i { display: block; height: 38px; border-radius: 8px; margin-bottom: 4px; }
+.zsc-st-dcard b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.zsc-st-dcard span { color: rgba(255, 255, 255, .5); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.zsc-st-dcard:hover { border-color: rgba(255, 255, 255, .2); }
+.zsc-st-dcard.zsc-st-on { border-color: var(--zsc-primary, #6728ff); }
+.zsc-st-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.zsc-st-sep { width: 1px; height: 16px; background: #333; }
+
+/* 미리보기: 제타 작품 설명 칸과 같은 너비(PC 640px, 모바일 390px)에 여백 없이 */
+.zsc-st-stage { max-width: 640px; margin: 0 auto; transition: max-width .2s; }
+.zsc-st-stage.zsc-st-mobile { max-width: 390px; }
+.zsc-st-stage .zsc-st-md { max-width: none; }
+.zsc-ed-preview-frame .zsc-st-design iframe, .zsc-st-preview-box iframe { max-width: none; }
+.zsc-st-empty { color: rgba(255, 255, 255, .5); font-size: 13px; text-align: center; padding: 24px 0; margin: 0; }
+
+/* 마켓·AI 디자인 시트 */
+.zsc-st-sheet { position: fixed; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(0, 0, 0, .6); }
+.zsc-st-sheet[hidden] { display: none; }
+.zsc-st-sheet-card { display: flex; flex-direction: column; width: min(760px, 100%); max-height: 100%; border-radius: 12px; background: #121212; border: 1px solid #2c2c2c; overflow: hidden; }
+.zsc-st-sheet-card header, .zsc-st-sheet-card footer { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid #2c2c2c; }
+.zsc-st-sheet-card footer { border-top: 1px solid #2c2c2c; border-bottom: 0; flex-wrap: wrap; }
+.zsc-st-sheet-card footer .zsc-ed-msg { flex-basis: 100%; margin: 0; }
+.zsc-st-sheet-card header b { white-space: nowrap; }
+.zsc-st-sheet-card header .zsc-st-search { flex: 1; }
+.zsc-st-sheet-card footer .zsc-st-code { flex: 1; }
+.zsc-st-market, .zsc-st-preview, .zsc-st-ai { flex: 1; overflow-y: auto; padding: 12px 16px; }
+.zsc-st-market { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-content: start; }
+.zsc-st-market h5 { grid-column: 1 / -1; margin: 8px 0 0; color: #bbb; font-size: 13px; font-weight: 600; }
+.zsc-st-market .zsc-st-empty { grid-column: 1 / -1; }
+.zsc-st-mcard { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 12px; background: var(--zsc-card, #1e1e20); }
+.zsc-st-mcard b { display: block; font-size: 14px; font-weight: 600; }
+.zsc-st-mcard span { color: rgba(255, 255, 255, .5); font-size: 12px; }
+.zsc-st-mcard p { margin: 4px 0 0; color: #ccc; font-size: 12px; line-height: 1.5; }
+.zsc-st-mact { display: flex; flex-wrap: wrap; gap: 4px; margin-top: auto; }
+.zsc-st-mact .zsc-btn { height: 28px; padding: 0 10px; font-size: 12px; }
+.zsc-st-preview[hidden], .zsc-st-market[hidden] { display: none; }
+.zsc-st-preview-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.zsc-st-preview-box { max-width: 640px; margin: 0 auto; }
+.zsc-st-ai .zsc-st-preview-box { margin-top: 12px; }
+
+/* 소개 페이지: 디자인이 들어간 소개글. 제타 소개글 칸 자리를 그대로 채운다. */
+.zsc-design { width: 100%; margin-bottom: 24px; }
+.zsc-design-box { width: 100%; }
+.zsc-design-box[hidden] { display: none; }
+.zsc-design-box .zsc-frame { display: block; }
+.zsc-design-bar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 6px; color: rgba(255, 255, 255, .4); font-size: 12px; }
+.zsc-design-toggle { padding: 0; border: 0; background: none; color: rgba(255, 255, 255, .55); font: inherit; text-decoration: underline; cursor: pointer; }
+.zsc-design-toggle:hover { color: #fff; }
+.zsc-st-sheet-card header .zsc-btn { margin-left: auto; }
+/* 보여 줄 버튼이 하나도 없으면 툴바 자리도 비우지 않는다 */
+.zsc-toolbar:not(:has(> :not([hidden]))) { display: none; }
