@@ -45,12 +45,20 @@ ZSC.editor = {
           </div>
         </section>
         <div class="zsc-ed-ai-preview" hidden></div>
+        <section class="zsc-ed-entry-row">
+          <div class="flex shrink flex-col gap-1">
+            <h4 class="${z.title}">대화 장면</h4>
+            <span class="${z.caption}">캐릭터 표정과 장소 배경을 등록하면 대화 중 상황에 맞춰 프로필 사진이 바뀌어요.</span>
+          </div>
+          <button type="button" class="${z.secondary}" data-action="scene">장면 설정</button>
+        </section>
       </div>`;
     section.after(card);
     card.addEventListener("click", (event) => {
       const button = event.target.closest("button");
       if (!button) return;
       if (button.dataset.action === "studio") ZSC.studio.open();
+      if (button.dataset.action === "scene") chrome.runtime.sendMessage({ type: "open-scene-setup" });
       if (button.dataset.action === "open") this.open();
       if (button.dataset.action === "ai") this.openAi(card, button.dataset.section);
     });
