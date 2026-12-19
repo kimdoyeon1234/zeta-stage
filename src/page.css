@@ -282,3 +282,5 @@
 .zsc-st-glow em { font-style: normal; width: 36px; text-align: right; color: #fff; }
 
 .zsc-ico { display: inline-block; vertical-align: -2px; margin-right: 6px; color: #b9a6ff; }
+.zsc-st-mcard { cursor: pointer; border: 1px solid transparent; transition: border-color .15s; }
+.zsc-st-mcard:hover { border-color: rgba(103, 40, 255, .6); }

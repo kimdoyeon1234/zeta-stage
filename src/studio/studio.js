@@ -579,6 +579,11 @@ Object.assign(ZSC.studio, {
     stage.addEventListener("pointercancel", end);
   },
 
+  // 마켓·썸네일은 내 사진 대신 기본 실루엣으로 보여 준다.
+  withoutPhotos(content) {
+    return Object.assign({}, content, { images: [], characters: content.characters.map((ch) => Object.assign({}, ch, { image: "" })) });
+  },
+
   // 디자인을 예시 내용으로 640px 폭에 그린 뒤 카드 크기로 줄여 보여 준다.
   async renderThumb(box, design) {
     if (!box) return;
@@ -587,7 +592,7 @@ Object.assign(ZSC.studio, {
     const inner = box.firstElementChild;
     inner.style.transform = `scale(${(box.clientWidth || 100) / 640})`;
     const sample = design.sample || this.DESIGNS[0].sample;
-    const content = this.toContent(sample.map(([t, d]) => this.newBlock(t, d)));
+    const content = this.withoutPhotos(this.toContent(sample.map(([t, d]) => this.newBlock(t, d))));
     await ZSC.stage.renderFrame(inner, design.html, { content });
   },
 
@@ -746,7 +751,7 @@ Object.assign(ZSC.studio, {
       <div class="zsc-st-sheet-card">
         <header><b>디자인 마켓</b><input class="zsc-st-search" placeholder="이름, 장르, 만든 사람으로 찾기"><button class="zsc-btn" data-act="close">닫기 ✕</button></header>
         <div class="zsc-st-market"></div>
-        <div class="zsc-st-preview" hidden><div class="zsc-st-preview-bar"><b></b><button class="zsc-btn" data-act="back">← 목록</button></div><div class="zsc-st-preview-box"></div></div>
+        <div class="zsc-st-preview" hidden><div class="zsc-st-preview-bar"><button class="zsc-btn" data-act="back">← 목록</button><b></b><button class="zsc-btn zsc-primary" data-act="apply">적용</button></div><div class="zsc-st-preview-box"></div></div>
         <footer>
           <input class="zsc-st-code" placeholder="받은 공유 코드(ZSD1:로 시작)를 붙여 넣기"><button class="zsc-btn" data-act="import">받기</button><p class="zsc-ed-msg"></p>
         </footer>
@@ -764,7 +769,6 @@ Object.assign(ZSC.studio, {
           <div><b>${esc(d.name)}</b><span>${esc(d.genre || "")} · ${esc(d.author || "익명")}</span><p>${esc(d.desc || "")}</p></div>
           <div class="zsc-st-mact">
             <button class="zsc-btn zsc-st-star ${d.saved ? "zsc-st-on" : ""}" data-act="save" title="저장하면 디자인 목록 맨 앞에 보여요">${d.saved ? "★ 저장됨" : "☆ 저장"}</button>
-            <button class="zsc-btn" data-act="preview">미리보기</button>
             <button class="zsc-btn zsc-primary" data-act="apply">적용</button>
             ${own ? `<button class="zsc-btn" data-act="publish">${d.published ? "공개 취소" : "마켓에 공개"}</button>
                      <button class="zsc-btn" data-act="code">공유 코드 복사</button>
@@ -777,8 +781,12 @@ Object.assign(ZSC.studio, {
       for (const d of [...list, ...privateMine]) await this.renderThumb(sheet.querySelector(`[data-thumb="${CSS.escape(d.id)}"]`), d);
     };
     $(".zsc-st-search").addEventListener("input", render);
+    let previewing = null;
     sheet.onclick = async (event) => {
-      const button = event.target.closest("button");
+      let button = event.target.closest("button");
+      // 카드를 누르면 미리보기. 적용은 적용 버튼으로만.
+      const card = event.target.closest(".zsc-st-mcard");
+      if (!button && card) { button = { dataset: { act: "preview" }, closest: () => card }; }
       if (!button) return;
       const act = button.dataset.act;
       if (act === "close") { sheet.hidden = true; sheet.innerHTML = ""; return; }
@@ -788,15 +796,17 @@ Object.assign(ZSC.studio, {
         catch (error) { note(error.message, true); }
         return;
       }
-      const id = button.closest("[data-id]") && button.closest("[data-id]").dataset.id;
+      const holder = button.closest("[data-id]");
+      const id = holder ? holder.dataset.id : previewing;
       const design = await this.findDesign(id);
       if (!design) return;
       if (act === "preview") {
         $(".zsc-st-market").hidden = true;
         $(".zsc-st-preview").hidden = false;
         $(".zsc-st-preview-bar b").textContent = design.name;
+        previewing = design.id;
         const content = design.sample ? this.toContent(design.sample.map(([t, d]) => this.newBlock(t, d))) : this.toContent(this.fromTemplate(this.TEMPLATES[0]).blocks);
-        await ZSC.stage.renderFrame($(".zsc-st-preview-box"), design.html, { content });
+        await ZSC.stage.renderFrame($(".zsc-st-preview-box"), design.html, { content: this.withoutPhotos(content) });
       }
       if (act === "save") {
         const on = await this.toggleSaved(design.id);
@@ -850,7 +860,8 @@ Object.assign(ZSC.studio, {
         button.disabled = true;
         button.textContent = "만드는 중… (1분쯤)";
         const content = this.toContent(state.blocks);
-        const result = await chrome.runtime.sendMessage({ type: "generate-design", payload: { vibe, content } });
+        // 사진은 AI에 보내지 않는다. (디자인 안에 내 사진이 박혀 마켓에 올라가지 않게)
+        const result = await chrome.runtime.sendMessage({ type: "generate-design", payload: { vibe, content: this.withoutPhotos(content) } });
         button.disabled = false;
         button.textContent = "다시 만들기";
         if (!result || !result.ok) { note((result && result.error) || "알 수 없는 오류가 났어요.", true); return; }
