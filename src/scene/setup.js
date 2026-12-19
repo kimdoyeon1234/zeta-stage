@@ -356,7 +356,6 @@ bindJoin("#placeLabel", "#addPlace", "장소 이름을 먼저 적어 주세요. 
 async function importFromPlot() {
   const { "scene:import": data } = await chrome.storage.local.get("scene:import");
   if (!data || !Array.isArray(data.characters)) return null;
-  await chrome.storage.local.remove("scene:import");
   const packs = await allPacks();
   const added = [];
   for (const ch of data.characters) {
@@ -364,6 +363,7 @@ async function importFromPlot() {
     await savePack({ name: ch.name, emotions: {} });
     added.push(ch.name);
   }
+  await chrome.storage.local.remove("scene:import"); // 다 만든 뒤에 지워야 중간에 닫혀도 다음에 다시 만든다
   return data.characters[0] && data.characters[0].name;
 }
 

@@ -20,7 +20,7 @@ label { display: flex; flex-direction: column; gap: 4px; color: #bbb; font-size:
 .msg { margin: 10px 0 0; min-height: 1em; color: #bbb; font-size: 13px; }
 .msg.err { color: #ff8a8a; }
 
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px;  align-items: start; }
 .slot { position: relative; display: flex; flex-direction: column; border-radius: 10px; overflow: hidden; background: #151516; border: 1px dashed #3a3a3c; }
 .slot.filled { border-style: solid; border-color: #2c2c2e; }
 .slot .pic { aspect-ratio: 3 / 4; display: flex; align-items: center; justify-content: center; cursor: pointer; color: rgba(255, 255, 255, .35); font-size: 13px;
