@@ -1,24 +1,51 @@
-// [기능 1] 연출 소개 (Stage)
-// 플롯 소개 페이지에서 제작자가 "원하는 느낌"을 적으면,
-// AI가 소개 글을 인터랙티브 페이지로 만들어 원래 소개 자리에 보여 준다.
+// [기능 1] 몰입형 연출 (Stage)
+// 플롯 소개 페이지의 "소개"와 "캐릭터" 구역에서 제작자가 "원하는 느낌"을 적으면,
+// AI가 글을 인터랙티브 페이지로 만들어 원래 자리에 보여 준다.
 
 ZSC.stage = {
-  OPTIONS: [
-    "들어가기 전 봉인·문·커튼 같은 열기 연출",
-    "클릭하면 나오는 숨은 페이지(비밀 설정)",
-    "독자가 자기 이름이나 역할을 넣으면 문장이 바뀌는 부분",
-    "웹툰 컷처럼 장면을 나눠 보여 주기",
-    "배경 효과(눈, 별, 촛불, 빗방울 등)",
-  ],
-
-  storageKey() {
-    return "stage:" + ZSC.util.getPlotId();
+  // 연출을 붙일 수 있는 구역. 제타 소개 페이지의 제목 글자로 위치를 찾는다.
+  SECTIONS: {
+    intro: {
+      heading: "소개",
+      placeholder: "예) 에브리타임 경영학과 게시판에 익명 글이 올라온 화면처럼. 글쓴이는 \"익명\", 공감·스크랩 수는 알아서, 댓글은 익명1, 익명2로. 댓글을 다 읽으면 단톡방 알림이 뜨게.",
+      options: [
+        "들어가기 전 봉인·문·커튼 같은 열기 연출",
+        "클릭하면 나오는 숨은 페이지(비밀 설정)",
+        "독자가 자기 이름이나 역할을 넣으면 문장이 바뀌는 부분",
+        "웹툰 컷처럼 장면을 나눠 보여 주기",
+        "게시글·문자·편지처럼 이야기 속 물건 모양으로 보여 주기",
+      ],
+    },
+    character: {
+      heading: "캐릭터",
+      placeholder: "예) 사진이 겨울이니까 눈이 내리고 사진이 바람에 살짝 흔들리게. 학생증 카드, 내 키와 나란히 서 보는 등신대 비교, 성격은 눌러서 뒤집는 카드로.",
+      options: [
+        "사진 위 날씨·빛 효과(눈, 비, 벚꽃, 반짝임)",
+        "프로필을 신분증·학생증·명함 같은 카드로",
+        "내 키와 비교하는 등신대",
+        "성격·대사를 눌러서 보는 카드",
+        "좋아하는 것·싫어하는 것·하루 동선을 그림으로",
+      ],
+    },
   },
 
-  // 소개 페이지에 툴바를 붙인다. 이미 붙어 있으면 아무것도 안 한다.
+  storageKey(sectionId) {
+    // 처음 만든 소개 연출과 호환되도록 소개는 예전 키를 그대로 쓴다.
+    const suffix = sectionId === "intro" ? "" : ":" + sectionId;
+    return "stage:" + ZSC.util.getPlotId() + suffix;
+  },
+
   async mount() {
     if (!ZSC.util.isProfilePage()) return;
-    const heading = ZSC.util.findHeading("소개");
+    for (const sectionId of Object.keys(this.SECTIONS)) {
+      await this.mountSection(sectionId);
+    }
+  },
+
+  // 구역 제목 아래에 툴바를 붙인다. 이미 붙어 있으면 아무것도 안 한다.
+  async mountSection(sectionId) {
+    const section = this.SECTIONS[sectionId];
+    const heading = ZSC.util.findHeading(section.heading);
     if (!heading || heading.dataset.zscMounted) return;
     const original = heading.nextElementSibling;
     if (!original) return;
@@ -38,7 +65,7 @@ ZSC.stage = {
     frameBox.hidden = true;
     toolbar.after(frameBox);
 
-    const ctx = { heading, original, toolbar, frameBox, html: null };
+    const ctx = { sectionId, section, heading, original, toolbar, frameBox, html: null };
     toolbar.addEventListener("click", (event) => {
       const action = event.target.dataset.action;
       if (action === "create") this.openEditor(ctx);
@@ -47,23 +74,23 @@ ZSC.stage = {
     });
 
     // 전에 만든 연출이 있으면 바로 보여 준다.
-    const saved = await ZSC.util.get(this.storageKey(), null);
+    const saved = await ZSC.util.get(this.storageKey(sectionId), null);
     if (saved) this.show(ctx, saved.html);
   },
 
   // 소개 원문, 등장인물, 이미지 주소를 화면에서 모은다.
   collectSource(ctx) {
-    const intro = ctx.original.innerText.trim();
+    const introHeading = ZSC.util.findHeading("소개");
     const charHeading = ZSC.util.findHeading("캐릭터");
-    const characters = charHeading && charHeading.parentElement
-      ? charHeading.parentElement.innerText.replace(/^캐릭터\s*/, "").slice(0, 3000)
-      : "";
+    const textAfter = (h) => (h && h.parentElement ? h.parentElement.innerText.replace(h.textContent, "").trim() : "");
+    const intro = ctx.sectionId === "intro" ? ctx.original.innerText.trim() : textAfter(introHeading).slice(0, 2000);
+    const characters = ctx.sectionId === "character" ? ctx.original.innerText.trim().slice(0, 6000) : textAfter(charHeading).slice(0, 3000);
     const images = [...document.querySelectorAll("main img")]
       .map((img) => img.currentSrc || img.src)
       .filter((src) => src && src.startsWith("https://"))
       .filter((src, i, all) => all.indexOf(src) === i)
       .slice(0, 6);
-    return { title: ZSC.util.getPlotTitle(), intro, characters, images };
+    return { section: ctx.sectionId, title: ZSC.util.getPlotTitle(), intro, characters, images };
   },
 
   openEditor(ctx) {
@@ -71,11 +98,11 @@ ZSC.stage = {
     modal.className = "zsc-modal";
     modal.innerHTML = `
       <div class="zsc-modal-card">
-        <h3>어떤 느낌의 소개로 만들고 싶나요?</h3>
-        <p class="zsc-hint">AI가 이 플롯의 소개 글을 읽고, 적어 주신 분위기대로 연출 페이지를 만들어요.</p>
-        <textarea class="zsc-vibe" rows="5" placeholder="예) 마법 학교 입학 통지서처럼. 낡은 양피지에 흘림체 글씨, 붉은 밀랍 봉인을 누르면 봉투가 열리고 편지가 펼쳐지면 좋겠어요."></textarea>
+        <h3>어떤 느낌의 ${ZSC.util.escape(ctx.section.heading)}로 만들고 싶나요?</h3>
+        <p class="zsc-hint">AI가 이 플롯의 글과 이미지를 읽고, 적어 주신 분위기대로 연출 페이지를 만들어요.</p>
+        <textarea class="zsc-vibe" rows="5"></textarea>
         <div class="zsc-options">
-          ${this.OPTIONS.map((label, i) => `
+          ${ctx.section.options.map((label, i) => `
             <label><input type="checkbox" value="${i}"> ${ZSC.util.escape(label)}</label>
           `).join("")}
         </div>
@@ -88,6 +115,7 @@ ZSC.stage = {
     `;
     document.body.appendChild(modal);
     const vibeInput = modal.querySelector(".zsc-vibe");
+    vibeInput.placeholder = ctx.section.placeholder;
     const errorBox = modal.querySelector(".zsc-error");
     vibeInput.focus();
 
@@ -103,7 +131,7 @@ ZSC.stage = {
         return;
       }
       const options = [...modal.querySelectorAll("input:checked")].map(
-        (box) => this.OPTIONS[Number(box.value)]
+        (box) => ctx.section.options[Number(box.value)]
       );
 
       const goButton = event.target;
@@ -121,7 +149,7 @@ ZSC.stage = {
         errorBox.textContent = (result && result.error) || "알 수 없는 오류가 났어요.";
         return;
       }
-      await ZSC.util.set(this.storageKey(), { html: result.html, vibe, createdAt: Date.now() });
+      await ZSC.util.set(this.storageKey(ctx.sectionId), { html: result.html, vibe, createdAt: Date.now() });
       modal.remove();
       this.show(ctx, result.html);
     });
