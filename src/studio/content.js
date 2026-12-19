@@ -5,12 +5,21 @@
 Object.assign(ZSC.studio, {
   // 블록 목록 → 디자인이 쓰는 내용 객체
   toContent(blocks) {
-    const c = { title: "", sub: "", tagline: "", tags: [], characters: [], relations: [], sections: [], start: "", notices: [], images: [] };
+    const c = this.emptyContent();
     for (const b of blocks) {
       if (b.type === "title") { c.title = b.text || ""; c.sub = b.sub || ""; }
       if (b.type === "tagline" && !c.tagline) c.tagline = b.text || "";
       if (b.type === "tags") c.tags.push(...this.parseTags(b.text));
-      if (b.type === "character" && b.name) c.characters.push(this.characterOf(b.name, b.desc, this.pairs(b.info), b.image));
+      if (b.type === "character" && b.name) c.characters.push(Object.assign(this.characterOf(b.name, b.desc, this.pairs(b.info), b.image),
+        { epithet: b.epithet || "", rumor: String(b.rumor || "").replace(/^["“]|["”]$/g, ""), secret: b.secret || "" }));
+      if (b.type === "hook") { c.hook.lines.push(...this.splitLines(b.lines)); if (b.quote) c.hook.quote = String(b.quote).replace(/^["“]|["”]$/g, ""); }
+      if (b.type === "rules" && b.items) c.rules.push({ title: b.title || "", items: this.splitLines(b.items) });
+      if (b.type === "ranks" && b.items) c.ranks.push({ title: b.title || "", items: this.rankItems(this.splitLines(b.items), b.mine) });
+      if (b.type === "secret" && b.text) c.secrets.push({ title: b.title || "", text: b.text });
+      if (b.type === "question" && b.text) c.question = b.text;
+      if (b.type === "timetable") { c.timetable.title = b.title || ""; c.timetable.rows.push(...this.splitLines(b.rows).map((x) => this.timetableRow(x))); }
+      if (b.type === "timeline") { c.timeline.title = b.title || ""; c.timeline.rows.push(...this.splitLines(b.rows).map((x) => this.timelineRow(x))); }
+      if (b.type === "chat") { c.chat.title = b.title || ""; c.chat.rows.push(...this.splitLines(b.rows).map((x) => this.chatRow(x))); }
       if (b.type === "image" && b.url) c.images.push({ url: b.url, caption: b.caption || "" });
       if (b.type === "relation") this.splitLines(b.rows).forEach((line) => {
         const parts = line.split(/\s+-\s+/);
@@ -23,6 +32,41 @@ Object.assign(ZSC.studio, {
     return c;
   },
 
+  // 디자인이 받는 내용의 빈 모양. 새 칸은 hook부터 아래 (실제 소개글 구성: 훅, 세계 규칙, 서열, 기밀, 떡밥, 장르 전용 칸)
+  emptyContent() {
+    return { title: "", sub: "", tagline: "", tags: [], characters: [], relations: [], sections: [], start: "", notices: [], images: [],
+      hook: { lines: [], quote: "" }, rules: [], ranks: [], secrets: [], question: "",
+      timetable: { title: "", rows: [] }, timeline: { title: "", rows: [] }, chat: { title: "", rows: [] } };
+  },
+  // "화 10:30 마케팅원론 · 같은 조" → { day, time, name, note }
+  timetableRow(line) {
+    const m = String(line).match(/^([월화수목금토일])\s*(\d{1,2}:\d{2})?\s*(.*)$/);
+    const [name, note] = (m ? m[3] : line).split(/\s+·\s+/);
+    return { day: m ? m[1] : "", time: m && m[2] ? m[2] : "", name: (name || "").trim(), note: (note || "").trim() };
+  },
+  // "23:40 편의점에서 맥주 계산" → { time, text }
+  timelineRow(line) {
+    const m = String(line).match(/^(\?\?:\?\?|\d{1,2}:\d{2})\s*(.*)$/);
+    return m ? { time: m[1], text: m[2] } : { time: "", text: String(line) };
+  },
+  // "09:02 팀장 권도하: 신입 옵니다" → { time, name, text }
+  chatRow(line) {
+    const m = String(line).match(/^(\d{1,2}:\d{2})?\s*([^:：]+)[:：]\s*(.*)$/);
+    return m ? { time: m[1] || "", name: m[2].trim(), text: m[3] } : { time: "", name: "", text: String(line) };
+  },
+  // "천벌 · 하늘의 벼락을 견딘다"처럼 설명이 붙은 칸도 앞 단어로 강조 칸을 찾는다.
+  isMine(label, mine) {
+    const m = String(mine || "").trim();
+    return !!m && (label === m || label.split(/\s*[·:：(]\s*/)[0].trim() === m);
+  },
+  rankItems(items, mine) {
+    return items.map((x) => {
+      const i = x.search(/[:：]/);
+      const label = (i < 0 ? x : x.slice(0, i)).trim();
+      return { label, note: i < 0 ? "" : x.slice(i + 1).trim(), mine: this.isMine(label, mine) };
+    });
+  },
+
   parseTags(text) { return (String(text || "").match(/#[^\s#]+/g) || []).map((t) => t.slice(1)); },
 
   // "성격: 도도함, 허당" 같은 줄은 성격 칩(traits)으로 따로 뺀다.
@@ -33,7 +77,7 @@ Object.assign(ZSC.studio, {
       if (/^(성격|PERSONALITY)/i.test(k)) traits.push(...v.split(/[,，·]/).map((x) => x.trim()).filter(Boolean));
       else rest.push([k, v]);
     }
-    return { name, desc: desc || "", info: rest, traits, image: image || "" };
+    return { name, desc: desc || "", info: rest, traits, image: image || "", epithet: "", rumor: "", secret: "" };
   },
 
   // ---------------------------------------------------------------- 보이지 않는 디자인 표시
@@ -59,10 +103,10 @@ Object.assign(ZSC.studio, {
   // ---------------------------------------------------------------- 작품 설명 화면 → 내용
   // 제타가 마크다운을 그린 결과(h1, h2, h3, blockquote, p, ul)를 우리 블록 규칙대로 다시 읽는다.
   fromRendered(root) {
-    const c = { title: "", sub: "", tagline: "", tags: [], characters: [], relations: [], sections: [], start: "", notices: [], images: [] };
+    const c = this.emptyContent();
     const clean = (t) => String(t || "").replace(/[\u200b\u200c\u2060\u2063]/g, "").replace(/\n{2,}/g, "\n").trim(); // 제타가 줄바꿈을 두 번 그려도 한 줄로
     const stripMark = (t) => clean(t).replace(/^[✦◆❖☾♱]\s*/, "").replace(/\s*[✦◆❖☾♱]$/, "").trim();
-    let mode = "";
+    let mode = "head";
     let current = null;
     let section = null;
     for (const el of root.querySelectorAll("h1, h2, h3, blockquote, p, ul, ol")) {
@@ -85,8 +129,15 @@ Object.assign(ZSC.studio, {
         current = null;
         continue;
       }
-      if (el.tagName === "H3") { current = { name: stripMark(text), desc: "", info: [] }; c.characters.push(current); continue; }
+      if (el.tagName === "H3") {
+        const [name, ...rest] = stripMark(text).split(" — ");
+        current = { name: name.trim(), epithet: rest.join(" — ").trim(), desc: "", info: [] };
+        if (mode === "head" || mode === "timetable" || mode === "timeline") mode = "chars";
+        c.characters.push(current);
+        continue;
+      }
       if (el.tagName === "BLOCKQUOTE") {
+        if (current && mode !== "start") { current.rumor = text.replace(/^["“]|["”]$/g, ""); continue; }
         if (mode === "start") c.start = text;
         else if (!c.tagline) c.tagline = text;
         continue;
@@ -94,11 +145,42 @@ Object.assign(ZSC.studio, {
       if (el.tagName === "UL" || el.tagName === "OL") {
         const items = [...el.children].map((li) => clean(li.innerText)).filter(Boolean);
         if (mode === "notice") c.notices.push(...items);
+        else if (mode === "timetable") c.timetable.rows.push(...items.map((x) => this.timetableRow(x)));
+        else if (mode === "timeline") c.timeline.rows.push(...items.map((x) => this.timelineRow(x)));
+        else if (section && !section.text) { // 소제목 바로 아래 목록 = 세계 규칙
+          c.rules.push({ title: section.title, items });
+          c.sections.splice(c.sections.indexOf(section), 1);
+          section = null;
+        }
         continue;
       }
+      // 문단: 앞 글자로 구분하는 칸 (기밀, 떡밥, 서열, 시간표, 타임라인, 메신저)
+      const first = text.split("\n")[0];
+      const body = text.split("\n").slice(1).join("\n").trim();
+      const bare = (t) => t.replace(/^\S+\s*/, "").replace(/\*/g, "").trim();
+      if (/^🔒/.test(text)) {
+        if (current && bare(first) === "숨긴 이야기") current.secret = body;
+        else c.secrets.push({ title: bare(first), text: body });
+        continue;
+      }
+      if (/^❓/.test(text)) { c.question = bare(text); continue; }
+      const rk = text.match(/^::\s*(.+?)\s*::\s*(.*)$/s);
+      if (rk) {
+        const mine = el.querySelector("strong") ? clean(el.querySelector("strong").innerText).split(/[:：]/)[0].trim() : "";
+        c.ranks.push({ title: rk[1], items: this.rankItems(rk[2].split(/\s+>\s+/), mine) });
+        continue;
+      }
+      if (/^📅/.test(text)) { mode = "timetable"; c.timetable.title = bare(first); current = null; continue; }
+      if (/^🕰/.test(text)) { mode = "timeline"; c.timeline.title = bare(first); current = null; continue; }
+      if (/^💬/.test(text)) { c.chat.title = bare(first); c.chat.rows.push(...this.splitLines(body).map((x) => this.chatRow(x))); continue; }
       // 문단
       if (mode === "head" && !c.sub && el.querySelector("em") && clean(el.querySelector("em").innerText) === text) { c.sub = text; continue; }
       if (/^#\S/.test(text) && text.split(/\s+/).every((w) => w.startsWith("#"))) { c.tags.push(...this.parseTags(text)); continue; }
+      if (mode === "head") { // 제목 아래 짧은 줄들 = 훅, 굵은 따옴표 줄 = 대사
+        if (/^["“].*["”]$/.test(text) && el.querySelector("strong")) c.hook.quote = text.replace(/^["“]|["”]$/g, "");
+        else c.hook.lines.push(...text.split("\n").map((x) => x.trim()).filter(Boolean));
+        continue;
+      }
       if (text.includes(" ━ ")) {
         text.split("\n").forEach((line) => {
           const parts = line.split(" ━ ").map((x) => x.replace(/[「」*]/g, "").trim());
@@ -116,7 +198,8 @@ Object.assign(ZSC.studio, {
       if (current && !current.desc && !current.info.length) { current.desc = text; continue; }
       if (section) { section.text += (section.text ? "\n" : "") + text; continue; }
     }
-    c.characters = c.characters.map((ch) => this.characterOf(ch.name, ch.desc, ch.info, ch.image));
+    c.characters = c.characters.map((ch) => Object.assign(this.characterOf(ch.name, ch.desc, ch.info, ch.image),
+      { epithet: ch.epithet || "", rumor: ch.rumor || "", secret: ch.secret || "" }));
     return c;
   },
 });

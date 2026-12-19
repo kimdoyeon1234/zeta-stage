@@ -48,13 +48,60 @@ ZSC.studio.BLOCKS = {
   },
   character: {
     name: "인물 카드",
-    fields: [["name", "이름"], ["image", "사진 (선택)", "image"], ["desc", "한두 줄 설명 (선택)", "area"], ["info", "정보 (한 줄에 하나, 라벨: 값)", "area"]],
+    fields: [["name", "이름"], ["epithet", "수식어 (선택, 예: 북부의 겨울)"], ["image", "사진 (선택)", "image"], ["desc", "한두 줄 설명 (선택)", "area"],
+      ["rumor", "남들이 하는 말 (선택)"], ["info", "정보 (한 줄에 하나, 라벨: 값)", "area"], ["secret", "숨긴 이야기 (선택, 독자가 눌러야 보여요)", "area"]],
     md: (b, t) => [
-      `### ${ZSC.studio.mark(t)}${b.name}`,
+      `### ${ZSC.studio.mark(t)}${b.name}${b.epithet ? " — " + b.epithet : ""}`,
       ZSC.studio.imageMd(b.image, b.name),
       b.desc || "",
+      b.rumor ? `> "${String(b.rumor).replace(/^["“]|["”]$/g, "")}"` : "",
       ZSC.studio.lines(ZSC.studio.pairs(b.info).map(([k, v]) => `◇ ${ZSC.studio.labelText(k, t)} ┊ ${v}`)),
+      b.secret ? ZSC.studio.lines(["🔒 **숨긴 이야기**", ...ZSC.studio.splitLines(b.secret)]) : "",
     ],
+  },
+  hook: {
+    name: "첫 장면 (훅)",
+    // 실제 소개글들이 맨 앞에 두는 짧은 줄 몇 개와 결정적인 대사 한 줄
+    fields: [["lines", "짧은 줄 3~6개 (한 줄에 하나)", "area"], ["quote", "대사 한 줄 (선택)"]],
+    md: (b) => [ZSC.studio.lines(ZSC.studio.splitLines(b.lines)), b.quote ? `**"${String(b.quote).replace(/^["“]|["”]$/g, "")}"**` : ""],
+  },
+  rules: {
+    name: "세계 규칙",
+    fields: [["title", "소제목 (예: 제국 혼인법, 관리 규정)"], ["items", "규칙 (한 줄에 하나)", "area"]],
+    md: (b, t) => [`## ${ZSC.studio.mark(t)}${b.title || "세계 규칙"}`, ZSC.studio.splitLines(b.items).map((x) => `* ${x}`).join("\n")],
+  },
+  ranks: {
+    name: "서열 · 등급",
+    fields: [["title", "이름 (예: 서열, 등급)"], ["items", "높은 것부터 한 줄에 하나 (라벨: 설명도 돼요)", "area"], ["mine", "강조할 칸 (예: 대공, S)"]],
+    md: (b) => {
+      const items = ZSC.studio.splitLines(b.items).map((x) => (ZSC.studio.isMine(x.split(/[:：]/)[0].trim(), b.mine) ? `**${x}**` : x));
+      return [`:: ${b.title || "서열"} :: ${items.join(" > ")}`];
+    },
+  },
+  secret: {
+    name: "기밀 (눌러서 보기)",
+    fields: [["title", "제목 (예: 관리국 메모 · 기밀)"], ["text", "숨겨 둘 내용", "area"]],
+    md: (b) => [ZSC.studio.lines([`🔒 **${b.title || "기밀"}**`, ...ZSC.studio.splitLines(b.text)])],
+  },
+  question: {
+    name: "떡밥 질문",
+    fields: [["text", "풀리지 않은 질문 한 줄"]],
+    md: (b) => [b.text ? `❓ ${b.text}` : ""],
+  },
+  timetable: {
+    name: "시간표",
+    fields: [["title", "제목 (예: 겹치는 수업)"], ["rows", "한 줄에 하나: 요일 시간 수업 · 메모 (예: 화 10:30 마케팅원론 · 같은 조)", "area"]],
+    md: (b) => [`📅 **${b.title || "시간표"}**`, ZSC.studio.splitLines(b.rows).map((x) => `- ${x}`).join("\n")],
+  },
+  timeline: {
+    name: "타임라인",
+    fields: [["title", "제목 (예: 그날 밤)"], ["rows", "한 줄에 하나: 시간 일어난 일 (예: 23:40 편의점에서 맥주 계산)", "area"]],
+    md: (b) => [`🕰 **${b.title || "타임라인"}**`, ZSC.studio.splitLines(b.rows).map((x) => `- ${x}`).join("\n")],
+  },
+  chat: {
+    name: "메신저 대화",
+    fields: [["title", "대화방 이름 (예: # 마케팅2팀)"], ["rows", "한 줄에 하나: 시간 이름: 메시지 (예: 09:02 팀장 권도하: 신입 옵니다)", "area"]],
+    md: (b) => [ZSC.studio.lines([`💬 **${b.title || "대화"}**`, ...ZSC.studio.splitLines(b.rows)])],
   },
   relation: {
     name: "관계",
@@ -86,7 +133,7 @@ ZSC.studio.BLOCKS = {
     md: (b, t) => [t.divider],
   },
   image: {
-    name: "이미지",
+    name: "사진",
     // 내 컴퓨터의 사진을 올리거나 이미지 주소를 붙여 넣는다.
     // 올린 사진은 미리보기와 디자인에서 바로 보이고, 제타 마크다운에는 인터넷 주소(https)인 사진만 들어간다.
     fields: [["url", "사진", "image"], ["caption", "설명 (선택)"]],
