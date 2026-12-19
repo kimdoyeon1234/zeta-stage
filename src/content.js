@@ -1,0 +1,21 @@
+// 시작점. 제타는 페이지를 새로 불러오지 않고 화면만 바꾸는 SPA라서,
+// 주소나 화면이 바뀔 때마다 각 기능을 다시 붙여 준다.
+
+(function main() {
+  const run = () => {
+    ZSC.stage.mount();
+  };
+
+  let lastUrl = location.href;
+  let timer = null;
+  new MutationObserver(() => {
+    // 화면이 바뀔 때마다 바로 실행하면 너무 자주 돌기 때문에 0.3초 모아서 한 번 실행한다.
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (location.href !== lastUrl) lastUrl = location.href;
+      run();
+    }, 300);
+  }).observe(document.body, { childList: true, subtree: true });
+
+  run();
+})();
