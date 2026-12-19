@@ -282,7 +282,10 @@ Object.assign(ZSC.studio, {
         card.classList.add("zsc-st-new");
       }
       if (action === "import-chars") {
+        msg("캐릭터를 불러오는 중이에요.");
+        const originals = await this.readOriginalImages();
         const found = this.readZetaCharacters();
+        found.forEach((ch) => { if (originals[ch.index]) ch.image = originals[ch.index]; });
         // 소개 탭에서는 프롬프트 탭 입력칸이 화면에 없어서, 프롬프트 탭을 열었을 때 적어 둔 설명을 쓴다.
         const cached = await ZSC.util.get(this.charCacheKey(), {});
         found.forEach((ch) => { if (!ch.desc && cached[ch.name]) ch.desc = cached[ch.name]; });
@@ -634,8 +637,86 @@ Object.assign(ZSC.studio, {
       if (!cur.desc) cur.desc = (field && field.value.trim()) || lines.filter((x) => x !== name).join("\n");
       if (/^https:/.test(src) && !/default-profile/.test(src)) cur.image = src;
     });
-    return Object.keys(byIndex).sort((a, b) => a - b).map((i) => byIndex[i])
+    return Object.keys(byIndex).sort((a, b) => a - b).map((i) => Object.assign(byIndex[i], { index: Number(i) }))
       .filter((ch) => ch.name && !/입력해주세요/.test(ch.name));
+  },
+
+  // 캐릭터 사진의 원본 비율 주소를 읽는다.
+  // 제타는 화면에 정사각형으로 자른 사진만 보여 주고, 원본은 프롬프트 탭의 "이미지 편집" 창에서만 불러온다.
+  // 그래서 소개 탭이면 프롬프트 탭으로 잠깐 옮겨 각 캐릭터의 이미지 편집 창을 열고 원본 주소만 읽은 뒤 닫고 돌아온다.
+  async readOriginalImages() {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const tabButton = (label) => [...document.querySelectorAll('button[role="tab"], [role="tab"]')].find((b) => b.textContent.trim() === label);
+    const editButtons = () => [...document.querySelectorAll("button")].filter((b) => b.textContent.trim() === "이미지 편집");
+    const findDialog = () => {
+      const title = [...document.querySelectorAll("body *")].find((e) => !e.children.length && e.textContent.trim() === "이미지 편집" && !e.closest("button") && !e.closest(".zsc-st"));
+      if (!title) return null;
+      let box = title;
+      while (box.parentElement && !box.querySelector("img")) box = box.parentElement;
+      return box;
+    };
+    const closeDialog = async () => {
+      for (let k = 0; k < 20 && findDialog(); k++) {
+        const box = findDialog();
+        if (k % 5 === 0 && box.querySelector("button")) box.querySelector("button").click();
+        await sleep(100);
+      }
+    };
+    const out = {};
+    const hide = document.createElement("style");
+    hide.textContent = ".zsc-probing-hide{opacity:0!important;pointer-events:none!important}";
+    document.head.appendChild(hide);
+    let switched = false;
+    try {
+      if (!document.querySelector('input[name^="characters."][name$=".name"]')) {
+        const prompt = tabButton("프롬프트");
+        if (!prompt) return out;
+        prompt.click();
+        switched = true;
+        for (let k = 0; k < 30 && !document.querySelector('input[name^="characters."][name$=".name"]'); k++) await sleep(100);
+      }
+      const targets = editButtons().map((b) => {
+        let box = b;
+        for (let k = 0; k < 10 && box; k++) {
+          box = box.parentElement;
+          const names = box ? box.querySelectorAll('input[name^="characters."][name$=".name"]') : [];
+          if (names.length > 1) return null;
+          if (names.length === 1) return { button: b, index: Number(names[0].name.split(".")[1]) };
+        }
+        return null;
+      }).filter(Boolean);
+      for (const t of targets) {
+        t.button.click();
+        let img = null;
+        for (let k = 0; k < 40; k++) {
+          const box = findDialog();
+          if (box) {
+            let layer = box;
+            for (let el = box; el && el !== document.body; el = el.parentElement) {
+              if (el.querySelector(".zsc-st")) break;
+              if (getComputedStyle(el).position === "fixed") layer = el;
+            }
+            layer.classList.add("zsc-probing-hide");
+            img = box.querySelector("img");
+            if (img && img.complete && img.naturalWidth) break;
+          }
+          await sleep(100);
+        }
+        if (img && img.naturalWidth && /^https:/.test(img.src)) out[t.index] = this.fullImage(img.src);
+        await closeDialog();
+      }
+    } catch (e) {
+      console.warn("[zeta-stage] 원본 사진 읽기 실패", e);
+    } finally {
+      if (switched) {
+        const intro = tabButton("소개");
+        if (intro) intro.click();
+        for (let k = 0; k < 30 && !document.querySelector('textarea[name="about.contents.0.content"]'); k++) await sleep(100);
+      }
+      document.querySelectorAll(".zsc-probing-hide").forEach((el) => el.classList.remove("zsc-probing-hide"));
+      hide.remove();
+    }
+    return out;
   },
 
 
@@ -664,7 +745,8 @@ Object.assign(ZSC.studio, {
         same.desc = same.desc || parts.desc;
         same.info = same.info || parts.info;
         same.secret = same.secret || parts.secret;
-        same.image = same.image || ch.image;
+        // 전에 불러온 제타 사진(정사각형)은 원본 비율 사진으로 바꾸고, 내 기기에서 올린 사진은 그대로 둔다.
+        if (!same.image || (ch.image && /^https:\/\/image\.zeta-ai\.io\/profile-image\//.test(same.image))) same.image = ch.image || same.image;
         continue;
       }
       const block = this.newBlock("character", { name: ch.name, desc: parts.desc, image: ch.image, info: parts.info, secret: parts.secret });
