@@ -37,7 +37,7 @@ Object.assign(ZSC.studio, {
             <details class="zsc-st-colors" hidden></details>
             <div class="zsc-st-row">
               <button class="zsc-btn" data-action="market">디자인 마켓</button>
-              <button class="zsc-btn" data-action="ai-design">✨ AI로 새 디자인</button>
+              <button class="zsc-btn" data-action="ai-design"><svg class="zsc-ico" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M12 2l1.9 5.6L19.5 9.5l-5.6 1.9L12 17l-1.9-5.6L4.5 9.5l5.6-1.9zM19 14l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z"/></svg>AI로 새 디자인</button>
             </div>
           </section>
           <section class="zsc-st-genre">
@@ -333,19 +333,23 @@ Object.assign(ZSC.studio, {
           msg("제타 소개글 제한을 넘었어요. 글자 수나 이미지를 줄여 주세요.", true);
           return;
         }
-        const done = await this.insertIntoZeta(md, target);
-        if (done === "confirm") msg("소개글 입력창에 이미 글이 있어요. 한 번 더 누르면 지금 글로 바꿔요.");
-        else if (done === "inserted") {
+        // 한 번 누르면 넣고, 임시 저장하고, 사진을 올린 뒤 닫는다.
+        target.disabled = true;
+        const done = await this.insertIntoZeta(md);
+        if (done === "inserted") {
           state.base = md;
-          ZSC.util.set(this.draftKey(), state);
-          msg("소개글에 넣었어요. 사진을 제타 이미지 칸으로 올리는 중…");
-          const uploaded = await this.uploadPhotos(state.blocks);
-          msg("소개글에 넣었어요." + (uploaded ? ` 사진 ${uploaded}장은 소개글 이미지 칸에 올렸어요.` : "") + " 제타 화면에서 확인하고 저장해 주세요.");
-          setTimeout(() => modal.remove(), 1800);
-        } else {
-          await navigator.clipboard.writeText(md);
-          msg("소개글 입력창을 못 찾아서 복사해 뒀어요. '나만의 소개글 꾸미기'를 켜고 붙여 넣어 주세요.");
+          clearTimeout(saveTimer);
+          await ZSC.util.set(this.draftKey(), state);
+          if (this.photoList(state.blocks).length) {
+            msg("소개글에 넣었어요. 사진을 소개글 이미지 칸에 올리는 중…");
+            await this.uploadPhotos(state.blocks);
+          }
+          modal.remove();
+          return;
         }
+        target.disabled = false;
+        await navigator.clipboard.writeText(md);
+        msg("소개글 입력창을 못 찾아서 복사해 뒀어요. '나만의 소개글 꾸미기'를 켜고 붙여 넣어 주세요.");
       }
     });
 
@@ -819,7 +823,7 @@ Object.assign(ZSC.studio, {
     sheet.hidden = false;
     sheet.innerHTML = `
       <div class="zsc-st-sheet-card">
-        <header><b>✨ AI로 새 디자인 만들기</b><button class="zsc-btn" data-act="close">닫기 ✕</button></header>
+        <header><b>AI로 새 디자인 만들기</b><button class="zsc-btn" data-act="close">닫기 ✕</button></header>
         <div class="zsc-st-ai">
           <label>원하는 느낌<textarea class="zsc-vibe" rows="3" placeholder="예) 아이돌 데뷔 무대 포스터처럼. 핑크 네온, 캐릭터마다 응원봉 색이 다르게."></textarea></label>
           <label>디자인 이름<input class="zsc-st-name" placeholder="예) 네온 무대"></label>
@@ -888,15 +892,9 @@ Object.assign(ZSC.studio, {
   },
 
   // React가 값 변화를 알아채도록 기본 setter와 input 이벤트로 넣는다. 저장 버튼은 누르지 않는다.
-  async insertIntoZeta(md, button) {
+  async insertIntoZeta(md) {
     const editor = await this.findIntroEditor();
     if (!editor) return "missing";
-    const current = editor.tagName === "TEXTAREA" ? editor.value : editor.innerText;
-    if (current.trim() && button.dataset.confirm !== "yes") {
-      button.dataset.confirm = "yes";
-      return "confirm";
-    }
-    delete button.dataset.confirm;
     if (editor.tagName === "TEXTAREA") {
       const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set;
       setter.call(editor, md);
