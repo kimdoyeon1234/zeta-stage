@@ -22,10 +22,39 @@ async function allPacks() {
   const all = await chrome.storage.local.get(null);
   return Object.entries(all).filter(([k]) => k.startsWith("scenepack:")).map(([, v]) => v).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0) || a.name.localeCompare(b.name));
 }
+// 장소 배경은 모든 캐릭터가 같이 쓴다. (캐릭터마다 하나씩 넣지 않게)
+const PLACES_KEY = "scene:places";
+let places = {};
+async function loadPlaces() {
+  const { [PLACES_KEY]: stored } = await chrome.storage.local.get(PLACES_KEY);
+  if (stored) { places = stored; return; }
+  // 예전처럼 캐릭터마다 넣어 둔 장소가 있으면 모아서 공통 장소로 만든다.
+  places = {};
+  (await allPacks()).forEach((p) => Object.assign(places, p.places || {}));
+  await savePlaces();
+}
+async function savePlaces() {
+  const update = { [PLACES_KEY]: places };
+  (await allPacks()).forEach((p) => { p.places = places; update[scenePackKey(sceneCharId(p.name))] = p; });
+  await chrome.storage.local.set(update);
+  saved();
+}
+// 바뀐 내용은 바로 저장된다. 머리글에 저장됐다는 표시만 잠깐 보여 준다.
+let savedTimer = null;
+function saved() {
+  const el = $("#saved");
+  el.textContent = "저장됨";
+  el.classList.add("on");
+  clearTimeout(savedTimer);
+  savedTimer = setTimeout(() => el.classList.remove("on"), 1600);
+}
+
 async function savePack(pack) {
+  pack.places = places;
   pack.updatedAt = Date.now();
   if (!pack.createdAt) pack.createdAt = pack.updatedAt + (savePack.n = (savePack.n || 0) + 1);
   await chrome.storage.local.set({ [scenePackKey(sceneCharId(pack.name))]: pack });
+  saved();
 }
 
 // ---------------------------------------------------------------- 이미지 처리
@@ -80,7 +109,8 @@ async function cutOut(bitmap) {
   const pixels = ctx.getImageData(0, 0, w, h);
   let minX = w, minY = h, maxX = 0, maxY = 0, kept = 0;
   for (let i = 0; i < w * h; i++) {
-    const a = Math.max(0, Math.min(1, (conf[i] - 0.35) / 0.3));
+    // 원래 투명한 곳은 계속 투명하게 둔다. (투명한 곳의 색은 검정이라, 다시 보이게 하면 가장자리가 검게 번진다)
+    const a = Math.min(pixels.data[i * 4 + 3] / 255, Math.max(0, Math.min(1, (conf[i] - 0.35) / 0.3)));
     pixels.data[i * 4 + 3] = Math.round(a * 255);
     if (a > 0.15) {
       kept++;
@@ -101,6 +131,34 @@ async function cutOut(bitmap) {
   return toDataUrl(out, "image/png");
 }
 
+// 이미 배경을 뗀(투명한) 이미지인지 본다. 그런 이미지는 다시 떼지 않고 그대로 쓴다.
+function transparency(bitmap) {
+  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(bitmap, 0, 0);
+  const data = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
+  let clear = 0;
+  for (let i = 3; i < data.length; i += 16) if (data[i] < 250) clear++;
+  return clear / (data.length / 16) > 0.02;
+}
+
+// 투명한 부분을 잘라 내고 PNG로 만든다.
+async function trimPng(bitmap) {
+  const w = bitmap.width, h = bitmap.height;
+  const canvas = new OffscreenCanvas(w, h);
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(bitmap, 0, 0);
+  const data = ctx.getImageData(0, 0, w, h).data;
+  let minX = w, minY = h, maxX = -1, maxY = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (data[(y * w + x) * 4 + 3] > 8) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+  }
+  if (maxX < 0) return toDataUrl(canvas, "image/png");
+  const out = new OffscreenCanvas(maxX - minX + 1, maxY - minY + 1);
+  out.getContext("2d").drawImage(canvas, minX, minY, out.width, out.height, 0, 0, out.width, out.height);
+  return toDataUrl(out, "image/png");
+}
+
 async function bitmapToJpeg(bitmap) {
   const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
   canvas.getContext("2d").drawImage(bitmap, 0, 0);
@@ -114,11 +172,9 @@ async function renderCharacters(selectName) {
   current = packs.find((p) => p.name === name) || null;
   $("#charTabs").innerHTML = packs.length
     ? packs.map((p) => {
-      const emo = Object.keys(p.emotions || {}).length, pl = Object.keys(p.places || {}).length;
-      const face = Object.values(p.emotions || {})[0];
+      const emo = Object.keys(p.emotions || {}).length;
       return `<button type="button" role="tab" class="chip ${current && p.name === current.name ? "on" : ""}" data-name="${esc(p.name)}" aria-selected="${current && p.name === current.name}">
-        <span class="av">${face ? `<img src="${face.cut ? face.image : face.original}" alt="">` : esc(p.name.slice(0, 1))}</span>
-        <span class="nm">${esc(p.name)}</span><small>표정 ${emo} · 장소 ${pl}</small></button>`;
+        <span class="nm">${esc(p.name)}</span><small>표정 ${emo}</small></button>`;
     }).join("")
     : `<p class="chip empty">아직 캐릭터가 없어요. 아래에 이름을 적어 추가해 주세요.</p>`;
   $("#editor").hidden = !current;
@@ -134,11 +190,12 @@ function renderEditor() {
       <div class="pic" data-act="upload">${item ? `<img src="${item.cut ? item.image : item.original}" alt="">` : "+ 이미지"}</div>
       <div class="meta"><b>${esc(label)}</b></div>
       ${item ? `<div class="tools">
-        <button class="btn small ghost" data-act="toggle">${item.cut ? "원본 그대로" : "배경 떼기"}</button>
+        ${item.ready ? "" : `<button class="btn small ghost" data-act="toggle">${item.cut ? "원본 그대로" : "배경 떼기"}</button>`}
         <button class="btn small ghost" data-act="remove">지우기</button></div>` : ""}
     </div>`;
   }).join("");
-  $("#places").innerHTML = Object.entries(current.places).map(([key, place]) => `
+  current.places = places;
+  $("#places").innerHTML = Object.entries(places).map(([key, place]) => `
     <div class="slot filled" data-place="${esc(key)}">
       <div class="pic"><img src="${place.image}" alt=""></div>
       <div class="meta"><b>${esc(place.label)}</b><button class="btn small ghost" data-act="remove-place">지우기</button></div>
@@ -148,6 +205,7 @@ function renderEditor() {
   $("#pvPlace").innerHTML = `<option value="">장소 없음</option>` + Object.entries(current.places).map(([k, p]) => `<option value="${esc(k)}">${esc(p.label)}</option>`).join("");
   if (current.emotions[keep[0]]) $("#pvEmotion").value = keep[0];
   if (current.places[keep[1]]) $("#pvPlace").value = keep[1];
+  dropdowns.forEach((d) => d.refresh());
   renderPreview();
 }
 
@@ -184,11 +242,19 @@ async function uploadEmotion(key) {
   slot.textContent = "배경 떼는 중…";
   try {
     const bitmap = await fileToBitmap(file);
-    const original = await bitmapToJpeg(bitmap);
-    const cut = await cutOut(bitmap);
-    current.emotions[key] = { image: cut || original, original, cut: !!cut };
-    await savePack(current);
-    msg(cut ? `${SCENE_EMOTIONS[key]} 표정의 배경을 뗐어요.` : `${SCENE_EMOTIONS[key]} 표정에서 사람을 찾지 못해 원본 그대로 저장했어요.`);
+    if (transparency(bitmap)) {
+      // 이미 배경을 뗀 이미지: 그대로 쓴다.
+      const png = await trimPng(bitmap);
+      current.emotions[key] = { image: png, original: png, cut: true, ready: true };
+      await savePack(current);
+      msg("");
+    } else {
+      const original = await bitmapToJpeg(bitmap);
+      const cut = await cutOut(bitmap);
+      current.emotions[key] = { image: cut || original, original, cut: !!cut };
+      await savePack(current);
+      msg(cut ? "" : `${SCENE_EMOTIONS[key]} 표정에서 사람을 찾지 못해 원본 그대로 넣었어요.`, !cut);
+    }
   } catch (error) {
     msg("이미지를 처리하지 못했어요: " + error.message, true);
   }
@@ -222,19 +288,20 @@ $("#addPlace").addEventListener("click", async () => {
   const file = await pickFile();
   if (!file) return;
   const key = "p" + Date.now().toString(36);
-  current.places[key] = { label, image: await bitmapToJpeg(await fileToBitmap(file)) };
-  await savePack(current);
+  places = Object.assign({}, places, { [key]: { label, image: await bitmapToJpeg(await fileToBitmap(file)) } });
+  await savePlaces();
   $("#placeLabel").value = "";
   $("#addPlace").setAttribute("aria-disabled", "true");
-  msg(`"${label}" 배경을 등록했어요.`, false, "#placeMsg");
+  msg("", false, "#placeMsg");
   renderCharacters(current.name);
 });
 
 $("#places").addEventListener("click", async (event) => {
   const slot = event.target.closest("[data-place]");
   if (!slot || !event.target.closest('[data-act="remove-place"]')) return;
-  delete current.places[slot.dataset.place];
-  await savePack(current);
+  places = Object.assign({}, places);
+  delete places[slot.dataset.place];
+  await savePlaces();
   renderCharacters(current.name);
 });
 
@@ -242,10 +309,10 @@ $("#addChar").addEventListener("click", async () => {
   const name = $("#charName").value.trim();
   if (!name) return msg("캐릭터 이름을 적어 주세요.", true);
   const packs = await allPacks();
-  if (!packs.some((p) => p.name === name)) await savePack({ name, emotions: {}, places: {} });
+  if (!packs.some((p) => p.name === name)) await savePack({ name, emotions: {} });
   $("#charName").value = "";
   $("#addChar").setAttribute("aria-disabled", "true");
-  msg(`${name}을(를) 추가했어요. 표정 칸을 눌러 이미지를 올려 주세요.`);
+  msg("");
   renderCharacters(name);
 });
 
@@ -255,7 +322,7 @@ $("#removeChar").addEventListener("click", async (event) => {
   delete button.dataset.confirm;
   button.textContent = "이 캐릭터 지우기";
   await chrome.storage.local.remove(scenePackKey(sceneCharId(current.name)));
-  msg(`${current.name}의 장면을 지웠어요.`);
+  msg("");
   current = null;
   renderCharacters();
 });
@@ -294,11 +361,41 @@ async function importFromPlot() {
   const added = [];
   for (const ch of data.characters) {
     if (!ch.name || packs.some((p) => p.name === ch.name)) continue;
-    await savePack({ name: ch.name, emotions: {}, places: {} });
+    await savePack({ name: ch.name, emotions: {} });
     added.push(ch.name);
   }
-  if (added.length) msg(`작품 캐릭터 ${added.join(", ")}을(를) 불러왔어요. 표정 칸을 눌러 이미지를 올려 주세요.`);
   return data.characters[0] && data.characters[0].name;
 }
 
-importFromPlot().then((first) => renderCharacters(first || undefined));
+// 드롭다운: 기본 select 목록은 모양을 바꿀 수 없어서, 버튼과 이어지는 목록을 직접 그린다. 값은 숨긴 select에 둔다.
+function makeDropdown(select) {
+  const box = document.createElement("div");
+  box.className = "dd";
+  box.innerHTML = `<button type="button" class="dd-btn" aria-haspopup="listbox"><span></span></button><ul class="dd-list" role="listbox" hidden></ul>`;
+  select.hidden = true;
+  select.after(box);
+  const btn = box.querySelector(".dd-btn"), list = box.querySelector(".dd-list");
+  const close = () => { list.hidden = true; box.classList.remove("open"); };
+  const refresh = () => {
+    const opts = [...select.options];
+    btn.querySelector("span").textContent = select.selectedOptions[0] ? select.selectedOptions[0].textContent : "";
+    list.innerHTML = opts.map((o) => `<li role="option" data-v="${esc(o.value)}" class="${o.value === select.value ? "on" : ""}">${esc(o.textContent)}</li>`).join("");
+  };
+  btn.addEventListener("click", () => { const open = list.hidden; document.querySelectorAll(".dd.open").forEach((d) => d.dd.close()); if (open) { list.hidden = false; box.classList.add("open"); } });
+  list.addEventListener("click", (e) => {
+    const li = e.target.closest("li");
+    if (!li) return;
+    select.value = li.dataset.v;
+    close(); refresh();
+    select.dispatchEvent(new Event("change"));
+  });
+  document.addEventListener("click", (e) => { if (!box.contains(e.target)) close(); });
+  box.dd = { refresh, close };
+  refresh();
+  return box.dd;
+}
+const dropdowns = [makeDropdown($("#pvEmotion")), makeDropdown($("#pvPlace"))];
+
+$("#done").addEventListener("click", () => window.close());
+
+loadPlaces().then(importFromPlot).then((first) => renderCharacters(first || undefined));

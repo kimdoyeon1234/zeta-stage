@@ -8,7 +8,7 @@
 <body>
   <main>
     <header>
-      <h1>대화 장면 설정</h1>
+      <div class="top"><h1>대화 장면 설정</h1><span id="saved" class="saved"></span><button id="done" class="btn">완료</button></div>
       <p>캐릭터의 표정 이미지와 장소 배경을 등록하면, 대화 중 AI가 고른 표정과 장소에 맞춰 캐릭터 프로필 사진이 바뀌어요. 표정 이미지의 배경은 이 컴퓨터 안에서 자동으로 떼어 내요.</p>
     </header>
 
@@ -32,7 +32,7 @@
 
       <section class="card">
         <h2>장소 배경</h2>
-        <p class="hint">장소 이름은 대화에 나올 만한 말로 적어 주세요. 예) 강의실, 밤 정원, 카페</p>
+        <p class="hint">모든 캐릭터가 같이 써요. 장소 이름은 대화에 나올 만한 말로 적어 주세요. 예) 강의실, 밤 정원, 카페</p>
         <div class="row join">
           <input id="placeLabel" placeholder="장소 이름을 먼저 적어 주세요">
           <button id="addPlace" class="btn" aria-disabled="true">배경 이미지 올리기</button>
@@ -45,8 +45,8 @@
         <h2>미리보기</h2>
         <div class="preview">
           <div class="row col">
-            <label>표정<span class="sel"><select id="pvEmotion"></select></span></label>
-            <label>장소<span class="sel"><select id="pvPlace"></select></span></label>
+            <div class="field"><span>표정</span><select id="pvEmotion"></select></div>
+            <div class="field"><span>장소</span><select id="pvPlace"></select></div>
             <p class="hint">대화창에서는 이 그림이 캐릭터 대사 옆 프로필 사진 자리에 들어가요.</p>
           </div>
           <canvas id="pvCanvas" width="600" height="800"></canvas>
