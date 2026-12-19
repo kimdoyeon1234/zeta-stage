@@ -196,7 +196,7 @@
     const button = document.createElement("button");
     button.className = "zs-sound";
     button.textContent = "♪ " + label;
-    css(".zs-sound{position:absolute;right:12px;bottom:12px;z-index:20;border:0;border-radius:999px;padding:6px 12px;background:rgba(0,0,0,.55);color:#fff;font:13px sans-serif;cursor:pointer}");
+    css(".zs-sound{position:absolute;left:12px;bottom:12px;z-index:20;border:0;border-radius:999px;padding:6px 12px;background:rgba(0,0,0,.55);color:#fff;font:13px sans-serif;cursor:pointer}");
     let playing = [];
     button.onclick = () => {
       if (playing.length) {
