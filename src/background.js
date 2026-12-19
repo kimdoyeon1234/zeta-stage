@@ -21,18 +21,32 @@ const SYSTEM_PROMPT = `당신은 AI 스토리 플랫폼 "제타"의 플롯 소�
 - 배경은 제타 다크 테마(#1a1a1a 주변)와 어울려야 합니다.
 - alert, confirm, prompt, 새 창 열기, 외부 서버로 데이터 보내기는 쓰지 않습니다.
 - 코드는 간결하게 씁니다. 같은 모양이 반복되면 JS 배열과 반복문으로 만들고, 이미지 URL은 한 번만 적습니다.
-- 답변에는 \`\`\`html 코드 블록 하나만 출력합니다.`;
+- 답변에는 \`\`\`html 코드 블록 하나만 출력합니다.
 
-function buildUserPrompt({ section, title, intro, characters, vibe, content, options, images }) {
+연출 키트(window.ZS):
+페이지에는 연출 키트가 이미 들어 있습니다. 아래 기능은 직접 만들지 말고 키트를 쓰세요. 직접 만들면 자주 틀립니다.
+- ZS.data.profile: AI가 정리한 { world:{genre,mood,setting,summary,season}, characters:[{name,age,gender,height_cm,affiliation,appearance,personality[],likes[],dislikes[],speech_style,sample_line,relations[], images[]}] }. 없으면 null
+- ZS.data.config: 작가 설정 { characters:{ 이름:{ image } }, weather, light, ambient, bgm, sky }. 없으면 빈 객체
+- ZS.opening(선택자, { scenes:[{ title, text, image?, weather?, time? }] }): 게임 오프닝처럼 장면을 넘기는 연출. 건너뛰기·처음부터·단계 버튼이 자동으로 붙음. time은 "dawn"|"day"|"evening"|"night"
+- ZS.weather(선택자, "snow"|"rain"|"sakura"|"fireflies"|"sparkle"), ZS.light(선택자, "spotlight"|"warm"|"cold")
+- ZS.sky(선택자): 지금 시간대(새벽·낮·저녁·밤)에 맞는 하늘 배경
+- ZS.soundButton(선택자, { bgm?: 음원 URL, ambient?: "rain"|"wind"|"fire"|"waves" }): 소리 켜기 버튼 (브라우저는 사용자가 눌러야 소리를 낼 수 있음)
+- ZS.profileCard(선택자, 캐릭터): 정리된 캐릭터 정보로 프로필 카드
+- 캐릭터 이미지는 ZS.data.config.characters[이름].image가 있으면 그것을, 없으면 profile의 images[0]을 씁니다.
+- 키트 함수는 DOMContentLoaded 뒤나 body 끝의 <script>에서 부릅니다.`;
+
+function buildUserPrompt({ section, title, intro, characters, vibe, content, options, images, profile, config }) {
   const target = section === "character"
-    ? "이번에 만들 것: \"캐릭터\" 구역. 등장인물 설명을 보는 재미가 있는 캐릭터 페이지로 만드세요. 캐릭터가 여러 명이면 탭이나 카드로 나눕니다."
-    : "이번에 만들 것: \"소개\" 구역. 플롯 소개 글을 이야기 속으로 들어가는 첫 장면처럼 만드세요.";
+    ? "이번에 만들 것: \"캐릭터\" 구역. 등장인물 설명을 보는 재미가 있는 캐릭터 페이지로 만드세요. 캐릭터가 여러 명이면 탭이나 카드로 나눕니다. 정리된 캐릭터는 ZS.profileCard로 프로필 카드를 보여 주면 좋습니다."
+    : "이번에 만들 것: \"소개\" 구역. 플롯 소개 글을 게임 오프닝처럼 만드세요. 작품 제목 → 세계관 → 캐릭터 순서로 장면을 넘기고(ZS.opening), 마지막에 캐릭터 프로필(ZS.profileCard)을 보여 주면 좋습니다.";
   const lines = [
     target,
     `# 플롯 제목\n${title}`,
     `# 소개 원문\n${intro}`,
   ];
   if (characters) lines.push(`# 등장인물 요약\n${characters}`);
+  if (profile) lines.push(`# 정리된 설정 (ZS.data.profile과 같음)\n${JSON.stringify(profile)}`);
+  if (config && Object.keys(config).length) lines.push(`# 작가 설정 (ZS.data.config와 같음)\n${JSON.stringify(config)}`);
   if (images && images.length) lines.push(`# 쓸 수 있는 이미지 URL\n${images.join("\n")}`);
   lines.push(`# 제작자가 원하는 느낌\n${vibe}`);
   if (content) {

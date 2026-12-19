@@ -18,11 +18,22 @@
     "<script>(function(){function r(){var h=Math.max(document.documentElement.scrollHeight,document.body?document.body.scrollHeight:0);" +
     "parent.postMessage({type:'zsc-height',height:h},'*');}setInterval(r,400);window.addEventListener('load',r);r();})();<\/script>";
 
+  // 연출 키트(kit/stage-kit.js)와 재료 데이터(정리된 캐릭터, 작가 설정)를 AI가 만든 HTML보다 먼저 넣는다.
+  // DOCTYPE 앞에 넣으면 호환 모드가 되므로 <head> 바로 안쪽에 끼워 넣는다.
+  function withKit(html, data) {
+    const json = JSON.stringify(data || {}).replace(/</g, "\\u003c");
+    const kit = "<script>window.ZS_DATA=" + json + ";<\/script>" +
+      '<script src="kit/stage-kit.js"><\/script>';
+    if (/<head(\s[^>]*)?>/i.test(html)) return html.replace(/<head(\s[^>]*)?>/i, (tag) => tag + kit);
+    if (/<html(\s[^>]*)?>/i.test(html)) return html.replace(/<html(\s[^>]*)?>/i, (tag) => tag + "<head>" + kit + "</head>");
+    return "<!DOCTYPE html><html><head><meta charset='utf-8'>" + kit + "</head><body>" + html + "</body></html>";
+  }
+
   window.addEventListener("message", (event) => {
     const data = event.data;
     if (!data || data.type !== "zsc-render" || typeof data.html !== "string") return;
     document.open();
-    document.write(data.html + HEIGHT_REPORTER);
+    document.write(withKit(data.html, data.data) + HEIGHT_REPORTER);
     document.close();
   });
   parent.postMessage({ type: "zsc-ready" }, "*");
