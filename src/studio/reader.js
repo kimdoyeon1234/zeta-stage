@@ -8,7 +8,10 @@ ZSC.reader = {
     if (ZSC.util.isProfilePage()) {
       const heading = ZSC.util.findHeading("소개");
       if (!heading) return;
-      const original = this.findOriginal(heading);
+      // 소개글 칸 안에는 글(.body1)과 제타 이미지 칸이 나란히 들어 있다. 편집 미리보기와 똑같이 글 칸을 기준으로 잡아야
+      // 뒤따르는 이미지 칸(올린 사진)을 찾을 수 있다.
+      const box = this.findOriginal(heading);
+      const original = box && (box.querySelector(".body1") || box);
       if (original) await this.overlay(original, { checkStorage: true });
       return;
     }
