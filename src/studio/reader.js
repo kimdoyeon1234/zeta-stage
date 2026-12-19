@@ -23,10 +23,20 @@ ZSC.reader = {
     }
   },
 
+  // 소개글에 넣은 직후: 제타 미리보기가 새 글과 사진으로 바뀌는 동안 몇 번 다시 그린다.
+  refresh() {
+    [300, 1500, 3500, 7000].forEach((ms) => setTimeout(() => {
+      document.querySelectorAll("[data-zsd-sig]").forEach((el) => { delete el.dataset.zsdSig; });
+      this.mount();
+    }, ms));
+  },
+
   // 글이 바뀌었을 때만 다시 그린다. 글 끝의 표시까지 비교해야 색·순서만 바뀐 것도 알아챈다.
   async overlay(original, { checkStorage }) {
     const text = original.textContent;
-    const sig = text.length + ":" + text.slice(-600);
+    // 사진 칸은 글보다 늦게 생기기도 해서, 사진 주소까지 같이 비교해야 사진이 들어온 뒤 다시 그린다.
+    const srcs = [...original.querySelectorAll("img")].map((img) => img.getAttribute("src") || "").join("|");
+    const sig = text.length + ":" + text.slice(-600) + ":" + srcs;
     if (original.dataset.zsdSig === sig) return;
     original.dataset.zsdSig = sig;
     const parent = original.parentElement;
