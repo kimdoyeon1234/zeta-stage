@@ -8,17 +8,17 @@ ZSC.reader = {
     if (ZSC.util.isProfilePage()) {
       const heading = ZSC.util.findHeading("소개");
       if (!heading) return;
-      // 소개글 칸 안에는 글(.body1)과 제타 이미지 칸이 나란히 들어 있다. 편집 미리보기와 똑같이 글 칸을 기준으로 잡아야
-      // 뒤따르는 이미지 칸(올린 사진)을 찾을 수 있다.
       const box = this.findOriginal(heading);
-      const original = box && (box.querySelector(".body1") || box);
+      const first = box && box.querySelector(".body1");
+      const original = first && this.introBox(first, box);
       if (original) await this.overlay(original, { checkStorage: true });
       return;
     }
     // 편집 화면: 오른쪽 "플롯 프로필" 미리보기의 소개글 칸
     if (/\/plots\/[^/]+\/edit/.test(location.pathname)) {
       const anchor = document.querySelector('[data-preview-anchor="long-description"]');
-      const original = anchor && anchor.querySelector(".body1");
+      const first = anchor && anchor.querySelector(".body1");
+      const original = first && this.introBox(first, anchor);
       if (original) await this.overlay(original, { checkStorage: false });
     }
   },
@@ -107,8 +107,20 @@ ZSC.reader = {
     [el, ...(this.photos || [])].forEach((x) => { x.hidden = on; x.style.display = on ? "none" : ""; });
   },
 
-  // 소개글 글 칸 뒤에 이어지는 제타 이미지 칸들 (순서대로)
+  // 소개글은 글 칸(.body1)과 이미지 칸이 번갈아 나온다. 그 칸들을 모두 감싸는 가장 안쪽 상자를 원문으로 잡는다.
+  // (글 칸 하나뿐이면 그 글 칸 자체)
+  introBox(first, limit) {
+    const texts = limit.querySelectorAll(".body1").length;
+    const imgs = limit.querySelectorAll("img").length;
+    let el = first;
+    while (el !== limit && el.parentElement && (el.querySelectorAll(".body1").length < texts || el.querySelectorAll("img").length < imgs)) el = el.parentElement;
+    return el;
+  },
+
+  // 원문 안의 제타 이미지 칸들 (순서대로). 예전처럼 글 칸 뒤에 따로 붙은 경우도 찾는다.
   photoItems(original) {
+    const inside = [...original.children].filter((el) => el.querySelector("img") && !el.querySelector(".body1, h1, h2, h3, h4"));
+    if (inside.length) return inside;
     let node = original;
     for (let level = 0; level < 3 && node && node.parentElement; level++) {
       const items = [];
