@@ -18,7 +18,7 @@ const SYSTEM_PROMPT = `당신은 AI 스토리 플랫폼 "제타"의 플롯 소�
 - alert, confirm, prompt, 새 창 열기, 외부 서버로 데이터 보내기는 쓰지 않습니다.
 - 답변에는 \`\`\`html 코드 블록 하나만 출력합니다.`;
 
-function buildUserPrompt({ section, title, intro, characters, vibe, options, images }) {
+function buildUserPrompt({ section, title, intro, characters, vibe, content, options, images }) {
   const target = section === "character"
     ? "이번에 만들 것: \"캐릭터\" 구역. 등장인물 설명을 보는 재미가 있는 캐릭터 페이지로 만드세요. 캐릭터가 여러 명이면 탭이나 카드로 나눕니다."
     : "이번에 만들 것: \"소개\" 구역. 플롯 소개 글을 이야기 속으로 들어가는 첫 장면처럼 만드세요.";
@@ -30,6 +30,9 @@ function buildUserPrompt({ section, title, intro, characters, vibe, options, ima
   if (characters) lines.push(`# 등장인물 요약\n${characters}`);
   if (images && images.length) lines.push(`# 쓸 수 있는 이미지 URL\n${images.join("\n")}`);
   lines.push(`# 제작자가 원하는 느낌\n${vibe}`);
+  if (content) {
+    lines.push(`# 제작자가 직접 쓴 내용 (글자 그대로 모두 넣으세요. 빠뜨리거나 바꾸지 마세요)\n${content}`);
+  }
   if (options && options.length) lines.push(`# 꼭 넣을 연출\n- ${options.join("\n- ")}`);
   return lines.join("\n\n");
 }
