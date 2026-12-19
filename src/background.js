@@ -18,6 +18,7 @@ const SYSTEM_PROMPT = `당신은 AI 스토리 플랫폼 "제타"의 플롯 소�
 - 너비는 100%로 반응형이며, 최대 너비 640px 안에서 보기 좋게 만듭니다. 높이는 내용만큼만 씁니다(100vh 고정 금지).
 - 배경은 제타 다크 테마(#1a1a1a 주변)와 어울려야 합니다.
 - alert, confirm, prompt, 새 창 열기, 외부 서버로 데이터 보내기는 쓰지 않습니다.
+- 코드는 간결하게 씁니다. 같은 모양이 반복되면 JS 배열과 반복문으로 만들고, 이미지 URL은 한 번만 적습니다.
 - 답변에는 \`\`\`html 코드 블록 하나만 출력합니다.`;
 
 function buildUserPrompt({ section, title, intro, characters, vibe, content, options, images }) {
@@ -126,6 +127,9 @@ async function callGemini(apiKey, model, userPrompt) {
   return candidate.content.parts.map((part) => part.text || "").join("\n");
 }
 
+// Claude는 스트리밍으로 부른다.
+// 연출 HTML은 길고, 생각(thinking)에 쓰는 토큰도 출력 한도에 포함되기 때문에
+// 한 번에 받으면(16,000 토큰) 중간에 잘리는 일이 생겼다. 스트리밍이면 64,000 토큰까지 안전하게 받을 수 있다.
 async function callClaude(apiKey, userPrompt) {
   const response = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
@@ -139,7 +143,8 @@ async function callClaude(apiKey, userPrompt) {
     },
     body: JSON.stringify({
       model: "claude-opus-5-5",
-      max_tokens: 16000,
+      max_tokens: 64000,
+      stream: true,
       thinking: { type: "adaptive" },
       output_config: { effort: "medium" },
       // 안전 분류기가 요청을 거절하면 서버가 다른 모델로 다시 시도한다.
@@ -148,18 +153,56 @@ async function callClaude(apiKey, userPrompt) {
       messages: [{ role: "user", content: userPrompt }],
     }),
   });
-  const data = await response.json();
   if (!response.ok) {
+    const data = await response.json().catch(() => null);
     const message = data && data.error ? data.error.message : response.statusText;
     throw new Error(`Claude API 오류 (${response.status}): ${message}`);
   }
-  if (data.stop_reason === "refusal") {
-    throw new Error("AI가 이 소개로는 연출을 만들 수 없다고 답했어요. 원하는 느낌을 바꿔서 다시 시도해 주세요.");
+
+  // 서비스 워커는 한동안 확장 API 호출이 없으면 꺼질 수 있어서, 받는 동안 주기적으로 깨워 둔다.
+  const keepAlive = setInterval(() => chrome.runtime.getPlatformInfo(() => {}), 20000);
+  try {
+    return await readClaudeStream(response.body);
+  } finally {
+    clearInterval(keepAlive);
   }
-  if (data.stop_reason === "max_tokens") {
+}
+
+// 서버가 보내는 이벤트(SSE)를 한 줄씩 읽어 글자만 모은다.
+async function readClaudeStream(body) {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let text = "";
+  let stopReason = null;
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop(); // 아직 덜 받은 마지막 줄은 다음에 이어 붙인다
+    for (const line of lines) {
+      if (!line.startsWith("data:")) continue;
+      let event;
+      try { event = JSON.parse(line.slice(5)); } catch { continue; }
+      if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+        text += event.delta.text;
+      } else if (event.type === "message_delta" && event.delta.stop_reason) {
+        stopReason = event.delta.stop_reason;
+      } else if (event.type === "error") {
+        throw new Error(`Claude API 오류: ${event.error.message}`);
+      }
+    }
+  }
+
+  if (stopReason === "refusal") {
+    throw new Error("AI가 이 내용으로는 연출을 만들 수 없다고 답했어요. 원하는 느낌을 바꿔서 다시 시도해 주세요.");
+  }
+  if (stopReason === "max_tokens") {
     throw new Error("연출이 너무 길어서 중간에 잘렸어요. 원하는 연출을 조금 줄여서 다시 시도해 주세요.");
   }
-  return data.content.filter((b) => b.type === "text").map((b) => b.text).join("\n");
+  return text;
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
