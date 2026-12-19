@@ -41,6 +41,7 @@ ZSC.reader = {
     const content = ZSC.studio.fromRendered(original);
     content.order = ZSC.studio.decodeOrder(text) || [];
     if (design.colors) content.theme = ZSC.studio.decodeTheme(text) || ZSC.studio.presetTheme(design.colors[0]);
+    await this.fillLocalImages(content);
 
     let wrap = parent.querySelector(":scope > .zsc-design");
     const keepOriginal = wrap && wrap.dataset.view === "original";
@@ -66,6 +67,21 @@ ZSC.reader = {
     wrap.querySelector(".zsc-design-name").textContent = `디자인 · ${design.name}`;
     this.hide(original, !keepOriginal);
     await ZSC.stage.renderFrame(wrap.querySelector(".zsc-design-box"), design.html, { content });
+  },
+
+  // 스튜디오에서 내 컴퓨터 사진을 올린 경우, 그 사진은 소개글 글자에 들어가지 않는다.
+  // 같은 작품의 스튜디오 임시 저장본에서 이름이 같은 인물 사진과 사진 블록을 가져와 채운다.
+  async fillLocalImages(content) {
+    const draft = await ZSC.util.get(ZSC.studio.draftKey(), null);
+    if (!draft || !Array.isArray(draft.blocks)) return;
+    const local = (u) => ZSC.studio.isLocalImage(u);
+    content.characters.forEach((ch) => {
+      if (ch.image) return;
+      const b = draft.blocks.find((x) => x.type === "character" && x.name === ch.name && local(x.image));
+      if (b) ch.image = b.image;
+    });
+    const pics = draft.blocks.filter((x) => x.type === "image" && local(x.url));
+    pics.forEach((b) => { if (!content.images.some((im) => im.url === b.url)) content.images.push({ url: b.url, caption: b.caption || "" }); });
   },
 
   // 제타 칸은 display:flex 클래스가 붙어 있어서 hidden 속성만으로는 안 숨겨질 수 있다.

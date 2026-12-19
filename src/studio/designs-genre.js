@@ -28,9 +28,12 @@
     // 작가가 편집기에서 정한 블록 순서. c.order = [[종류, 번호], ...]. 없으면 디자인 기본 순서.
     const HAS = { sections: c.sections.length, rules: (c.rules || []).length, characters: c.characters.length, ranks: (c.ranks || []).length, secrets: (c.secrets || []).length,
       timeline: TL.rows.length ? 1 : 0, timetable: TT.rows.length ? 1 : 0, chat: CH.rows.length ? 1 : 0, images: imgs.length, relations: c.relations.length ? 1 : 0,
-      notices: c.notices.length ? 1 : 0, start: c.start ? 1 : 0, question: c.question ? 1 : 0 };
+      notices: c.notices.length ? 1 : 0, start: c.start ? 1 : 0, question: c.question ? 1 : 0,
+      head: c.title || c.sub || H.lines.length || H.quote || c.tagline || c.tags.length ? 1 : 0 };
     window.orderList = (defaults) => {
       const out = [], seen = {};
+      // 제목 순서가 적혀 있지 않은 예전 소개글은 제목을 맨 앞에 둔다.
+      if (HAS.head && !(Array.isArray(c.order) && c.order.some((x) => x && x[0] === "head"))) { seen.head0 = 1; out.push(["head", 0]); }
       (Array.isArray(c.order) ? c.order : []).forEach((x) => { const k = x && x[0], i = x && +x[1]; if (HAS[k] && i >= 0 && i < HAS[k] && !seen[k + i]) { seen[k + i] = 1; out.push([k, i]); } });
       defaults.forEach((k) => { for (let i = 0; i < (HAS[k] || 0); i++) if (!seen[k + i]) { seen[k + i] = 1; out.push([k, i]); } });
       return out;
@@ -167,13 +170,16 @@ p{margin:0}.txt p+p{margin-top:10px}
   function renderBasic() {
     applyTheme();
     app.className = "v-" + V;
-    let h = "<header><span class=\"genre\">" + e(c.sub || GENRE) + "</span><h1>" + e(c.title) + "</h1>";
-    const hl = hookLines();
-    if (hl.length) h += '<p class="hook">' + hl.map(e).join("<br>") + "</p>";
-    if (H.quote) h += '<p class="quote">“' + e(H.quote) + "”</p>";
-    if (c.tags.length) h += '<p class="tags">' + c.tags.map((t) => "#" + e(t)).join(" ") + "</p>";
-    h += '<div class="orn"><i></i><b>◆</b><i></i></div></header>';
+    let h = "";
     const R = {
+      head: () => {
+        let x = "<header><span class=\"genre\">" + e(c.sub || GENRE) + "</span><h1>" + e(c.title) + "</h1>";
+        const hl = hookLines();
+        if (hl.length) x += '<p class="hook">' + hl.map(e).join("<br>") + "</p>";
+        if (H.quote) x += '<p class="quote">“' + e(H.quote) + "”</p>";
+        if (c.tags.length) x += '<p class="tags">' + c.tags.map((t) => "#" + e(t)).join(" ") + "</p>";
+        return x + '<div class="orn"><i></i><b>◆</b><i></i></div></header>';
+      },
       sections: (i) => { const s = c.sections[i]; return "<h2>" + e(s.title || LBL.world) + '</h2><div class="txt"><p>' + L(s.text) + "</p></div>"; },
       rules: (i) => { const r = c.rules[i]; return "<h2>" + e(r.title || LBL.world) + '</h2><ol class="rules">' + r.items.map((x) => "<li>" + e(x) + "</li>").join("") + "</ol>"; },
       images: (i) => pic(imgs[i].url, "img"),
@@ -194,7 +200,7 @@ p{margin:0}.txt p+p{margin-top:10px}
       (ch.desc ? '<p class="desc">' + L(ch.desc) + "</p>" : "") + (ch.rumor ? '<p class="rum">“' + e(ch.rumor) + "”</p>" : "") +
       (metaOf(ch) ? '<div class="meta">' + metaOf(ch) + "</div>" : "") + (ch.secret ? sec("숨긴 이야기", ch.secret) : "") + "</div></article>";
     // 편집기의 블록 순서대로 그린다. 연달아 있는 인물 카드, 숨긴 이야기는 한 묶음으로 보여 준다.
-    const list = orderList(["sections", "rules", "images", "characters", "ranks", "timeline", "timetable", "chat", "relations", "notices", "secrets", "start", "question"]);
+    const list = orderList(["head", "sections", "rules", "images", "characters", "ranks", "timeline", "timetable", "chat", "relations", "notices", "secrets", "start", "question"]);
     for (let k = 0; k < list.length; k++) {
       const [kind, i] = list[k];
       if (kind === "characters" || kind === "secrets") {
@@ -309,6 +315,7 @@ p{margin:0}.txt p+p{margin-top:10px}
   function renderRofan() {
     const CUR = '<svg class="curtain" viewBox="0 0 200 640" preserveAspectRatio="none" aria-hidden="true"> <defs> <linearGradient id="fA" x1="0" x2="1"><stop offset="0" stop-color="#1a0208"/><stop offset=".3" stop-color="#5e0d20"/><stop offset=".55" stop-color="#a5253f"/><stop offset=".7" stop-color="#7a1530"/><stop offset="1" stop-color="#1e030a"/></linearGradient> <linearGradient id="fB" x1="0" x2="1"><stop offset="0" stop-color="#22040c"/><stop offset=".4" stop-color="#6e1228"/><stop offset=".62" stop-color="#bf3352"/><stop offset=".78" stop-color="#6a1126"/><stop offset="1" stop-color="#190207"/></linearGradient> <linearGradient id="fC" x1="0" x2="1"><stop offset="0" stop-color="#1c0309"/><stop offset=".35" stop-color="#560b1c"/><stop offset=".6" stop-color="#93203a"/><stop offset="1" stop-color="#1a0208"/></linearGradient> <linearGradient id="shadeV" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".55"/><stop offset=".18" stop-color="#000" stop-opacity="0"/><stop offset=".62" stop-color="#000" stop-opacity=".05"/><stop offset="1" stop-color="#000" stop-opacity=".7"/></linearGradient> <linearGradient id="rope" x1="0" x2="1"><stop offset="0" stop-color="#8a6526"/><stop offset=".5" stop-color="#f6e2a6"/><stop offset="1" stop-color="#9c7434"/></linearGradient> <radialGradient id="knob" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#fff3c8"/><stop offset=".45" stop-color="#d9b46a"/><stop offset="1" stop-color="#5a3d12"/></radialGradient> </defs> <path d="M0.0 0 C0.0 170 3.3 300 6.0 405 C6.0 480 4.4 560 4.0 640 L25.5 640 C22.6 560 11.3 480 11.3 405 C14.4 300 18.2 170 18.2 0 Z" fill="url(#fA)"/><path d="M18.2 0 C18.2 170 14.4 300 11.3 405 C11.3 480 22.6 560 25.5 640 L30.9 640 C28.0 560 16.5 480 16.5 405 C25.5 300 36.4 170 36.4 0 Z" fill="url(#fB)"/><path d="M36.4 0 C36.4 170 25.5 300 16.5 405 C16.5 480 28.0 560 30.9 640 L56.4 640 C49.5 560 21.8 480 21.8 405 C36.5 300 54.5 170 54.5 0 Z" fill="url(#fC)"/><path d="M54.5 0 C54.5 170 36.5 300 21.8 405 C21.8 480 49.5 560 56.4 640 L61.8 640 C54.9 560 27.1 480 27.1 405 C47.6 300 72.7 170 72.7 0 Z" fill="url(#fA)"/><path d="M72.7 0 C72.7 170 47.6 300 27.1 405 C27.1 480 54.9 560 61.8 640 L87.3 640 C76.3 560 32.4 480 32.4 405 C58.7 300 90.9 170 90.9 0 Z" fill="url(#fB)"/><path d="M90.9 0 C90.9 170 58.7 300 32.4 405 C32.4 480 76.3 560 87.3 640 L92.7 640 C81.7 560 37.6 480 37.6 405 C69.8 300 109.1 170 109.1 0 Z" fill="url(#fC)"/><path d="M109.1 0 C109.1 170 69.8 300 37.6 405 C37.6 480 81.7 560 92.7 640 L118.2 640 C103.1 560 42.9 480 42.9 405 C80.9 300 127.3 170 127.3 0 Z" fill="url(#fA)"/><path d="M127.3 0 C127.3 170 80.9 300 42.9 405 C42.9 480 103.1 560 118.2 640 L123.6 640 C108.5 560 48.2 480 48.2 405 C92.0 300 145.5 170 145.5 0 Z" fill="url(#fB)"/><path d="M145.5 0 C145.5 170 92.0 300 48.2 405 C48.2 480 108.5 560 123.6 640 L149.1 640 C130.0 560 53.5 480 53.5 405 C103.0 300 163.6 170 163.6 0 Z" fill="url(#fC)"/><path d="M163.6 0 C163.6 170 103.0 300 53.5 405 C53.5 480 130.0 560 149.1 640 L154.5 640 C135.4 560 58.7 480 58.7 405 C114.1 300 181.8 170 181.8 0 Z" fill="url(#fA)"/><path d="M181.8 0 C181.8 170 114.1 300 58.7 405 C58.7 480 135.4 560 154.5 640 L174.0 640 C152.0 560 64.0 480 64.0 405 C125.2 300 200.0 170 200.0 0 Z" fill="url(#fB)"/> <rect width="200" height="640" fill="url(#shadeV)"/> <path d="M200.0 0 C200.0 170 125.2 300 64.0 405 C64.0 480 152.0 560 174.0 640" fill="none" stroke="#e9cc85" stroke-width="3.5" vector-effect="non-scaling-stroke"/> <path d="M200.0 0 C200.0 170 125.2 300 64.0 405 C64.0 480 152.0 560 174.0 640" fill="none" stroke="#5a3d12" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" transform="translate(-4 0)"/> <path d="M-4 399 Q32.0 419 72.0 403" fill="none" stroke="url(#rope)" stroke-width="9" stroke-linecap="round"/><path d="M-4 399 Q32.0 419 72.0 403" fill="none" stroke="#3a240c" stroke-width="9" stroke-dasharray="2 5" opacity=".45"/><g class="tassel"><path d="M74.0 403 v10" stroke="#d9b46a" stroke-width="2"/><ellipse cx="74.0" cy="419" rx="7" ry="8" fill="url(#knob)"/><path d="M66.0 427 h16 l-2 6 h-12z" fill="url(#knob)"/><path d="M65.0 431 q-0.5 22 -4.2 41.9" stroke="#f6e2a6" stroke-width="1.3" fill="none"/><path d="M66.6 431 q0.5 22 -3.5 41.4" stroke="#d9b46a" stroke-width="1.3" fill="none"/><path d="M68.2 431 q0.1 22 -2.8 43.2" stroke="#9c7434" stroke-width="1.3" fill="none"/><path d="M69.8 431 q-1.3 22 -2.1 44.0" stroke="#f6e2a6" stroke-width="1.3" fill="none"/><path d="M71.4 431 q-1.4 22 -1.4 43.6" stroke="#d9b46a" stroke-width="1.3" fill="none"/><path d="M73.0 431 q-1.3 22 -0.7 41.5" stroke="#9c7434" stroke-width="1.3" fill="none"/><path d="M74.6 431 q-0.2 22 0.0 46.0" stroke="#f6e2a6" stroke-width="1.3" fill="none"/><path d="M76.2 431 q-1.1 22 0.7 42.3" stroke="#d9b46a" stroke-width="1.3" fill="none"/><path d="M77.8 431 q0.4 22 1.4 46.7" stroke="#9c7434" stroke-width="1.3" fill="none"/><path d="M79.4 431 q0.2 22 2.1 43.4" stroke="#f6e2a6" stroke-width="1.3" fill="none"/><path d="M81.0 431 q1.4 22 2.8 41.3" stroke="#d9b46a" stroke-width="1.3" fill="none"/><path d="M82.6 431 q1.1 22 3.5 42.7" stroke="#9c7434" stroke-width="1.3" fill="none"/></g> </svg>';
     const VAL = '<svg class="valance" viewBox="0 0 640 120" preserveAspectRatio="none" aria-hidden="true"> <defs> <linearGradient id="swag" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a0613"/><stop offset=".45" stop-color="#9c2440"/><stop offset=".7" stop-color="#6a1126"/><stop offset="1" stop-color="#2a040e"/></linearGradient> <linearGradient id="band" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a0208"/><stop offset=".6" stop-color="#6a1126"/><stop offset="1" stop-color="#3a0613"/></linearGradient> <linearGradient id="fringe" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6e2a6"/><stop offset="1" stop-color="#8a6526"/></linearGradient> <radialGradient id="vk" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#fff3c8"/><stop offset=".45" stop-color="#d9b46a"/><stop offset="1" stop-color="#5a3d12"/></radialGradient> </defs> <rect width="640" height="30" fill="url(#band)"/> <path d="M-6.0 26 Q80.0 112 166.0 26 Z" fill="url(#swag)"/><path d="M-6.0 26 Q80.0 112 166.0 26" fill="none" stroke="url(#fringe)" stroke-width="11" stroke-dasharray="1.4 2.2"/><path d="M0.0 30 Q80.0 96 160.0 30" fill="none" stroke="#e9cc85" stroke-width="2"/><path d="M14.0 30 Q80.0 54 146.0 30" fill="none" stroke="#000" stroke-opacity=".28" stroke-width="3"/><path d="M20.0 30 Q80.0 66 140.0 30" fill="none" stroke="#000" stroke-opacity=".28" stroke-width="3"/><path d="M26.0 30 Q80.0 78 134.0 30" fill="none" stroke="#000" stroke-opacity=".28" stroke-width="3"/><path d="M154.0 26 Q240.0 112 326.0 26 Z" fill="url(#swag)"/><path d="M154.0 26 Q240.0 112 326.0 26" fill="none" stroke="url(#fringe)" stroke-width="11" stroke-dasharray="1.4 2.2"/><path d="M160.0 30 Q240.0 96 320.0 30" fill="none" stroke="#e9cc85" stroke-width="2"/><path d="M174.0 30 Q240.0 54 306.0 30" fill="none" stroke="#000" stroke-opacity=".28" stroke-width="3"/><path d="M180.0 30 Q240.0 66 300.0 30" fill="none" stroke="#000" stroke-opacity=".28" stroke-width="3"/><path d="M186.0 30 Q240.0 78 294.0 30" fill="none" stroke="#000" stroke-opacity=".28" stroke-width="3"/><path d="M314.0 26 Q400.0 112 486.0 26 Z" fill="url(#swag)"/><path d="M314.0 26 Q400.0 112 486.0 26" fill="none" stroke="url(#fringe)" stroke-width="11" stroke-dasharray="1.4 2.2"/><path d="M320.0 30 Q400.0 96 480.0 30" fill="none" stroke="#e9cc85" stroke-width="2"/><path d="M334.0 30 Q400.0 54 466.0 30" fill="none" stroke="#000" stroke-opacity=".28" stroke-width="3"/><path d="M340.0 30 Q400.0 66 460.0 30" fill="none" stroke="#000" stroke-opacity=".28" stroke-width="3"/><path d="M346.0 30 Q400.0 78 454.0 30" fill="none" stroke="#000" stroke-opacity=".28" stroke-width="3"/><path d="M474.0 26 Q560.0 112 646.0 26 Z" fill="url(#swag)"/><path d="M474.0 26 Q560.0 112 646.0 26" fill="none" stroke="url(#fringe)" stroke-width="11" stroke-dasharray="1.4 2.2"/><path d="M480.0 30 Q560.0 96 640.0 30" fill="none" stroke="#e9cc85" stroke-width="2"/><path d="M494.0 30 Q560.0 54 626.0 30" fill="none" stroke="#000" stroke-opacity=".28" stroke-width="3"/><path d="M500.0 30 Q560.0 66 620.0 30" fill="none" stroke="#000" stroke-opacity=".28" stroke-width="3"/><path d="M506.0 30 Q560.0 78 614.0 30" fill="none" stroke="#000" stroke-opacity=".28" stroke-width="3"/> <rect y="24" width="640" height="5" fill="#d9b46a"/><rect y="25.5" width="640" height="2" fill="#5a3d12" opacity=".5"/> <g transform="translate(0.0 30)"><circle r="9" fill="url(#vk)"/><path d="M-5 8 h10 l-2 20 h-6z" fill="url(#vk)"/></g><g transform="translate(160.0 30)"><circle r="9" fill="url(#vk)"/><path d="M-5 8 h10 l-2 20 h-6z" fill="url(#vk)"/></g><g transform="translate(320.0 30)"><circle r="9" fill="url(#vk)"/><path d="M-5 8 h10 l-2 20 h-6z" fill="url(#vk)"/></g><g transform="translate(480.0 30)"><circle r="9" fill="url(#vk)"/><path d="M-5 8 h10 l-2 20 h-6z" fill="url(#vk)"/></g><g transform="translate(640.0 30)"><circle r="9" fill="url(#vk)"/><path d="M-5 8 h10 l-2 20 h-6z" fill="url(#vk)"/></g> </svg>';
+    CUT("head", ["head"], 0);
     let h = '<section class="ttl"><div class="rule"></div>' + (c.sub ? '<p class="who">' + e(c.sub) + "</p>" : "") + "<h1>" + e(c.title) + "</h1>";
     const hl = hookLines();
     if (hl.length) h += '<p class="hook">' + hl.map(e).join("<br>") + "</p>";
@@ -565,6 +572,7 @@ p{margin:0}.txt p+p{margin-top:10px}
 
   // ---------------------------------------------------------------- 추리: 수사 상황판
   function renderMystery() {
+    CUT("head", ["head"], 0);
     let h = '<header class="head">' + (c.sub ? '<div class="no">' + e(c.sub) + "</div>" : "") + "<h1>" + e(c.title) + "</h1>";
     const hl = hookLines();
     if (hl.length) h += '<p class="hook">' + hl.map(e).join("<br>") + "</p>";
@@ -888,6 +896,7 @@ section{margin-top:52px}
 
   // ---------------------------------------------------------------- 직장: 야근 중 업무 메신저
   function renderOffice() {
+    CUT("head", ["head"], 0);
     let h = '<header class="head"><div class="k">' + e(c.sub || "OFFICE") + "</div><h1>" + e(c.title) + "</h1>";
     const hl = hookLines();
     if (hl.length) h += '<p class="hook">' + hl.map(e).join("<br>") + "</p>";
@@ -1069,6 +1078,7 @@ section{margin-top:52px}
   // ---------------------------------------------------------------- 동양 판타지: 먹빛 밤의 족자
   function renderEastern() {
     let h = '<div class="moon"></div>' + [14, 82, 30, 70, 20].map((x, i) => '<span class="ff" style="left:' + x + "%;top:" + (12 + i * 18) + "%;animation-duration:" + (4 + i * 0.6) + 's"></span>').join("");
+    CUT("head", ["head"], h.length);
     h += '<header class="head">' + (c.sub ? '<div class="k">' + e(c.sub) + "</div>" : "") + "<h1>" + e(c.title) + "</h1>";
     const hl = hookLines();
     if (hl.length) h += '<p class="hook">' + hl.map(e).join("<br>") + "</p>";

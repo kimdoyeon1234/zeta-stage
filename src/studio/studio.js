@@ -6,9 +6,22 @@
 Object.assign(ZSC.studio, {
   draftKey() { return "studio:" + ZSC.util.getPlotId(); },
 
+  // 제타 소개글 입력칸에 이미 쓴 글
+  introField() { return document.querySelector('textarea[name="about.contents.0.content"]'); },
+
   async open() {
     const saved = await ZSC.util.get(this.draftKey(), null);
-    const state = saved || Object.assign({ design: "film", tokens: ZSC.studio.defaultTokens() }, { blocks: this.compositionBlocks(this.DESIGNS[0]) });
+    let state = saved;
+    // 이미 쓴 소개글이 있으면 그 글로 시작한다. 임시 저장본이 지금 소개글과 같을 때만 임시 저장본을 쓴다. (올린 사진 등이 살아 있게)
+    const field = this.introField();
+    const written = field ? field.value : "";
+    // 임시 저장본은 그때의 소개글(base)을 기억한다. 소개글이 그 뒤로 안 바뀌었으면 임시 저장본이 더 최신이다.
+    const draftFits = saved && (this.sameIntro(this.serialize(saved.blocks, saved.tokens), written) || (saved.base !== undefined && this.sameIntro(saved.base, written)));
+    if (written.trim() && !draftFits) state = this.stateFromIntro(written, saved);
+    const loadedFromIntro = state && state !== saved;
+    const first = this.DESIGNS.find((d) => d.kind === "basic") || this.DESIGNS[0];
+    if (!state) state = { design: first.id, tokens: ZSC.studio.defaultTokens(), blocks: this.compositionBlocks(first) };
+    state.base = written;
     const view = { mode: state.design ? "design" : "plain", width: 640 };
     const esc = ZSC.util.escape;
     const modal = document.createElement("div");
@@ -20,7 +33,7 @@ Object.assign(ZSC.studio, {
           <section>
             <h4>1. 디자인 <span class="zsc-hint">고르면 그 디자인에 맞게 아래 블록 구성이 바뀌어요</span></h4>
             <div class="zsc-st-designs"></div>
-            <div class="zsc-st-colors" hidden></div>
+            <details class="zsc-st-colors" hidden></details>
             <div class="zsc-st-row">
               <button class="zsc-btn" data-action="market">디자인 마켓</button>
               <button class="zsc-btn" data-action="ai-design">✨ AI로 새 디자인</button>
@@ -45,6 +58,7 @@ Object.assign(ZSC.studio, {
         </div>
         <footer>
           <p class="zsc-ed-msg" data-msg="main"></p>
+          <button class="zsc-btn" data-action="draft">임시 저장</button>
           <button class="zsc-btn" data-action="copy">복사</button>
           <button class="zsc-btn zsc-primary" data-action="insert">소개글에 넣기</button>
         </footer>
@@ -121,12 +135,18 @@ Object.assign(ZSC.studio, {
     };
     // 디자인 카드에는 색 대신 그 디자인을 예시 내용으로 작게 그려 보여 준다.
     const renderDesigns = async () => {
-      const mine = (await this.myDesigns()).slice(0, 6);
-      const list = [{ id: "", name: "디자인 없이", genre: "글만" }, ...this.DESIGNS, ...mine];
+      // 기본 템플릿만 늘 보이고, 연출 템플릿과 남이 만든 디자인은 마켓에서 저장하면 여기에 나온다.
+      const all = await this.allDesigns();
+      const saved = (await this.savedIds()).map((id) => all.find((d) => d.id === id)).filter(Boolean);
+      const own = (await this.myDesigns()).filter((d) => !d.imported).slice(0, 6);
+      const current = all.find((d) => d.id === state.design);
+      const seen = new Set();
+      const list = [{ id: "", name: "디자인 없이", genre: "글만" }, ...saved, ...this.DESIGNS.filter((d) => d.kind === "basic"), ...own, current]
+        .filter((d) => d && !seen.has(d.id) && seen.add(d.id));
       $(".zsc-st-designs").innerHTML = list.map((d) => `
         <button class="zsc-st-dcard ${d.id === (state.design || "") ? "zsc-st-on" : ""}" data-design="${esc(d.id)}">
           <span class="zsc-st-thumb" data-thumb="${esc(d.id)}"></span>
-          <b>${esc(d.name)}</b><span>${esc(d.genre || (d.builtin ? "" : "내 디자인"))}</span>
+          <b>${esc(d.name)}</b><span>${saved.includes(d) ? "★ " : ""}${esc(d.genre || (d.builtin ? "" : "내 디자인"))}</span>
         </button>`).join("");
       for (const d of list) await this.renderThumb(modal.querySelector(`[data-thumb="${CSS.escape(d.id)}"]`), d.id ? d : null);
     };
@@ -150,23 +170,39 @@ Object.assign(ZSC.studio, {
       if (box.hidden) { box.innerHTML = ""; return; }
       if (!state.colors) state.colors = this.presetTheme(design.colors[0]);
       const t = state.colors;
+      const preset = design.colors.find((row) => sameTheme(t, this.presetTheme(row)));
       box.innerHTML = `
-        <div class="zsc-st-colors-head"><b>색 설정</b><span class="zsc-hint">기본 템플릿은 색을 바꿀 수 있어요</span></div>
-        <div class="zsc-st-presets">${design.colors.map((row, i) => `
-          <button class="zsc-st-preset ${sameTheme(t, this.presetTheme(row)) ? "zsc-st-on" : ""}" data-preset="${i}">
-            <span class="zsc-st-sw">${row.slice(1, 6).map((c) => `<i style="background:${esc(c)}"></i>`).join("")}</span>${esc(row[0])}
-          </button>`).join("")}
-        </div>
-        <div class="zsc-st-pickers">${this.THEME_KEYS.map((k) => `
-          <label>${COLOR_LABELS[k]}<input type="color" data-color="${k}" value="${esc(t[k])}"></label>`).join("")}
-          <label class="zsc-st-glow">네온 세기<input type="range" min="0" max="1" step="0.05" data-color="g" value="${esc(String(t.g))}"></label>
+        <summary class="zsc-st-colors-head">
+          <b>색 설정</b>
+          <span class="zsc-st-sw">${this.THEME_KEYS.map((k) => `<i style="background:${esc(t[k])}"></i>`).join("")}</span>
+          <span class="zsc-st-colors-name">${esc(preset ? preset[0] : "직접 고른 색")}</span>
+          <span class="zsc-st-chev"></span>
+        </summary>
+        <div class="zsc-st-colors-body">
+          <div class="zsc-st-presets">${design.colors.map((row, i) => `
+            <button class="zsc-st-preset ${preset === row ? "zsc-st-on" : ""}" data-preset="${i}">
+              <span class="zsc-st-pv" style="background:${esc(row[1])}"><i style="background:${esc(row[2])}"><b style="background:${esc(row[4])}"></b><u style="background:${esc(row[3])}"></u></i></span>
+              <span>${esc(row[0])}</span>
+            </button>`).join("")}
+          </div>
+          <div class="zsc-st-pickers">${this.THEME_KEYS.map((k) => `
+            <label><span class="zsc-st-dot" style="background:${esc(t[k])}"><input type="color" data-color="${k}" value="${esc(t[k])}"></span>${COLOR_LABELS[k]}</label>`).join("")}
+          </div>
+          <label class="zsc-st-glow"><span>네온 세기</span><input type="range" min="0" max="1" step="0.05" data-color="g" value="${esc(String(t.g))}"><em>${Math.round(t.g * 100)}%</em></label>
         </div>`;
     };
     $(".zsc-st-colors").addEventListener("input", (event) => {
       const k = event.target.dataset.color;
       if (!k || !state.colors) return;
       state.colors = Object.assign({}, state.colors, { [k]: k === "g" ? Number(event.target.value) : event.target.value });
+      const box = $(".zsc-st-colors");
       modal.querySelectorAll("[data-preset]").forEach((b) => b.classList.toggle("zsc-st-on", sameTheme(state.colors, this.presetTheme(design.colors[b.dataset.preset]))));
+      if (k === "g") box.querySelector(".zsc-st-glow em").textContent = Math.round(state.colors.g * 100) + "%";
+      else event.target.parentElement.style.background = event.target.value;
+      const i = this.THEME_KEYS.indexOf(k);
+      if (i >= 0) box.querySelectorAll(".zsc-st-sw i")[i].style.background = event.target.value;
+      const on = box.querySelector(".zsc-st-preset.zsc-st-on span:last-child");
+      box.querySelector(".zsc-st-colors-name").textContent = on ? on.textContent : "직접 고른 색";
       update();
     });
 
@@ -254,7 +290,7 @@ Object.assign(ZSC.studio, {
         renderBlocks();
         msg(`캐릭터 ${found.length}명을 인물 카드로 불러왔어요. 필요한 부분만 고쳐 주세요.`);
       }
-      if (action === "market") this.openMarket(modal, { onApply: (d) => { setDesign(d.id); msg(`"${d.name}" 디자인을 적용했어요.`); } });
+      if (action === "market") this.openMarket(modal, { onApply: (d) => { setDesign(d.id); renderDesigns(); msg(`"${d.name}" 디자인을 적용했어요.`); }, onSaved: renderDesigns });
       if (action === "ai-design") this.openAiDesign(modal, state, (d) => { setDesign(d.id); renderDesigns(); msg(`"${d.name}" 디자인을 저장하고 적용했어요.`); });
       if (target.dataset.template) {
         const template = this.TEMPLATES.find((t) => t.id === target.dataset.template);
@@ -280,6 +316,11 @@ Object.assign(ZSC.studio, {
         block[target.dataset.field] = "";
         renderBlocks();
       }
+      if (action === "draft") {
+        clearTimeout(saveTimer);
+        await ZSC.util.set(this.draftKey(), state);
+        msg(`${new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })} 임시 저장했어요. 다음에 열면 이어서 고칠 수 있어요.`);
+      }
       if (action === "copy") {
         await navigator.clipboard.writeText(update());
         msg("복사했어요. 제타 소개글 입력창에 붙여 넣어 주세요.");
@@ -294,6 +335,8 @@ Object.assign(ZSC.studio, {
         const done = await this.insertIntoZeta(md, target);
         if (done === "confirm") msg("소개글 입력창에 이미 글이 있어요. 한 번 더 누르면 지금 글로 바꿔요.");
         else if (done === "inserted") {
+          state.base = md;
+          ZSC.util.set(this.draftKey(), state);
           const uploaded = await this.uploadLocalImages(state.blocks);
           msg("소개글에 넣었어요." + (uploaded ? ` 올린 사진 ${uploaded}장도 제타 이미지로 넣었어요.` : "") + " 제타 화면에서 확인하고 저장해 주세요.");
           setTimeout(() => modal.remove(), 1500);
@@ -305,11 +348,76 @@ Object.assign(ZSC.studio, {
     });
 
     design = await this.findDesign(state.design);
+    if (state.design && !design) state.design = null;
     renderColors();
     syncTokens();
     syncView();
     renderBlocks();
     renderDesigns();
+    if (loadedFromIntro) msg("지금 소개글을 블록으로 불러왔어요. 고친 뒤 다시 넣으면 돼요.");
+  },
+
+  // 보이지 않는 표시와 줄 끝 공백을 빼고 같은 글인지 본다.
+  sameIntro(a, b) {
+    const norm = (t) => String(t || "").replace(/[\u200b\u200c\u2060\u2063]/g, "").replace(/[ \t]+$/gm, "").trim();
+    return norm(a) === norm(b);
+  },
+
+  // 제타 소개글(마크다운) → 편집기 상태. 디자인 표시가 있으면 디자인·색·블록 순서도 되살린다.
+  stateFromIntro(text, saved) {
+    const box = document.createElement("div");
+    box.style.cssText = "position:fixed;left:-10000px;top:0;width:640px;white-space:normal";
+    box.innerHTML = this.renderMarkdown(String(text).replace(/[\u200b\u200c\u2060\u2063]/g, ""));
+    document.body.appendChild(box);
+    const c = this.fromRendered(box);
+    box.remove();
+    const tokens = (saved && saved.tokens) || ZSC.studio.defaultTokens();
+    const structured = c.title || c.sections.length || c.characters.length || c.rules.length;
+    let blocks = structured ? this.contentToBlocks(c, this.decodeOrder(text)) : [this.newBlock("text", { title: "", text: String(text).replace(/[\u200b\u200c\u2060\u2063]/g, "").trim() })];
+    // 내 컴퓨터에서 올린 인물 사진은 소개글 글자에 없으니, 임시 저장본에서 이름이 같은 인물의 사진을 가져온다.
+    const oldChars = ((saved && saved.blocks) || []).filter((b) => b.type === "character" && b.image);
+    blocks.forEach((b) => {
+      if (b.type !== "character" || b.image) return;
+      const old = oldChars.find((x) => x.name === b.name);
+      if (old) b.image = old.image;
+    });
+    return { design: this.decodeMark(text) || null, colors: this.decodeTheme(text), tokens, blocks };
+  },
+
+  // 내용 객체 → 블록 목록 (순서 표시가 있으면 그 순서로)
+  contentToBlocks(c, order) {
+    const nb = (type, data) => this.newBlock(type, data);
+    const by = {
+      head: [[
+        c.title || c.sub ? nb("title", { text: c.title, sub: c.sub }) : null,
+        c.hook.lines.length || c.hook.quote ? nb("hook", { lines: c.hook.lines.join("\n"), quote: c.hook.quote }) : null,
+        c.tagline ? nb("tagline", { text: c.tagline }) : null,
+        c.tags.length ? nb("tags", { text: c.tags.map((t) => "#" + t).join(" ") }) : null,
+      ].filter(Boolean)],
+      sections: c.sections.map((x) => [nb("text", { title: x.title, text: x.text })]),
+      rules: c.rules.map((x) => [nb("rules", { title: x.title, items: x.items.join("\n") })]),
+      characters: c.characters.map((ch) => [nb("character", {
+        name: ch.name, epithet: ch.epithet, image: ch.image, desc: ch.desc, rumor: ch.rumor, secret: ch.secret,
+        info: ch.info.map(([k, v]) => (v ? k + ": " + v : k)).concat(ch.traits.length ? ["성격: " + ch.traits.join(", ")] : []).join("\n"),
+      })]),
+      ranks: c.ranks.map((x) => [nb("ranks", { title: x.title, items: x.items.map((it) => (it.note ? it.label + ": " + it.note : it.label)).join("\n"), mine: (x.items.find((it) => it.mine) || {}).label || "" })]),
+      secrets: c.secrets.map((x) => [nb("secret", { title: x.title, text: x.text })]),
+      timeline: c.timeline.rows.length ? [[nb("timeline", { title: c.timeline.title, rows: c.timeline.rows.map((r) => (r.time + " " + r.text).trim()).join("\n") })]] : [],
+      timetable: c.timetable.rows.length ? [[nb("timetable", { title: c.timetable.title, rows: c.timetable.rows.map((r) => [r.day, r.time, r.name].filter(Boolean).join(" ") + (r.note ? " · " + r.note : "")).join("\n") })]] : [],
+      chat: c.chat.rows.length ? [[nb("chat", { title: c.chat.title, rows: c.chat.rows.map((r) => [r.time, r.name ? r.name + ":" : ""].filter(Boolean).join(" ") + " " + r.text).map((x) => x.trim()).join("\n") })]] : [],
+      images: c.images.map((x) => [nb("image", { url: x.url, caption: x.caption })]),
+      relations: c.relations.length ? [[nb("relation", { rows: c.relations.map((r) => r.join(" - ")).join("\n") })]] : [],
+      notices: c.notices.length ? [[nb("notice", { items: c.notices.join("\n") })]] : [],
+      start: c.start ? [[nb("start", { text: c.start })]] : [],
+      question: c.question ? [[nb("question", { text: c.question })]] : [],
+    };
+    const seq = [];
+    const seen = new Set();
+    const push = (k, i) => { if (by[k] && by[k][i] && !seen.has(k + i)) { seen.add(k + i); seq.push(...by[k][i]); } };
+    if (!(order || []).some(([k]) => k === "head")) push("head", 0);
+    (order || []).forEach(([k, i]) => push(k, i));
+    Object.keys(by).forEach((k) => by[k].forEach((_, i) => push(k, i)));
+    return seq;
   },
 
   // 디자인 예시(sample)의 블록 순서대로 새 블록 목록을 만든다.
@@ -582,7 +690,7 @@ Object.assign(ZSC.studio, {
   },
 
   // ---------------------------------------------------------------- 디자인 마켓
-  async openMarket(modal, { onApply }) {
+  async openMarket(modal, { onApply, onSaved }) {
     const esc = ZSC.util.escape;
     const sheet = modal.querySelector(".zsc-st-sheet");
     sheet.hidden = false;
@@ -592,7 +700,6 @@ Object.assign(ZSC.studio, {
         <div class="zsc-st-market"></div>
         <div class="zsc-st-preview" hidden><div class="zsc-st-preview-bar"><b></b><button class="zsc-btn" data-act="back">← 목록</button></div><div class="zsc-st-preview-box"></div></div>
         <footer>
-          <p class="zsc-st-howto"><b>공유 코드로 주고받기</b> 디자인 하나를 글자 한 줄로 바꾼 거예요. 내 디자인의 "공유 코드 복사"를 눌러 카톡이나 DM으로 보내면, 받는 사람이 아래 칸에 붙여 넣고 "받기"를 눌러 같은 디자인을 써요.</p>
           <input class="zsc-st-code" placeholder="받은 공유 코드(ZSD1:로 시작)를 붙여 넣기"><button class="zsc-btn" data-act="import">받기</button><p class="zsc-ed-msg"></p>
         </footer>
       </div>`;
@@ -608,6 +715,7 @@ Object.assign(ZSC.studio, {
           <span class="zsc-st-thumb zsc-st-mthumb" data-thumb="${esc(d.id)}"></span>
           <div><b>${esc(d.name)}</b><span>${esc(d.genre || "")} · ${esc(d.author || "익명")}</span><p>${esc(d.desc || "")}</p></div>
           <div class="zsc-st-mact">
+            <button class="zsc-btn zsc-st-star ${d.saved ? "zsc-st-on" : ""}" data-act="save" title="저장하면 디자인 목록 맨 앞에 보여요">${d.saved ? "★ 저장됨" : "☆ 저장"}</button>
             <button class="zsc-btn" data-act="preview">미리보기</button>
             <button class="zsc-btn zsc-primary" data-act="apply">적용</button>
             ${own ? `<button class="zsc-btn" data-act="publish">${d.published ? "공개 취소" : "마켓에 공개"}</button>
@@ -641,6 +749,13 @@ Object.assign(ZSC.studio, {
         $(".zsc-st-preview-bar b").textContent = design.name;
         const content = design.sample ? this.toContent(design.sample.map(([t, d]) => this.newBlock(t, d))) : this.toContent(this.fromTemplate(this.TEMPLATES[0]).blocks);
         await ZSC.stage.renderFrame($(".zsc-st-preview-box"), design.html, { content });
+      }
+      if (act === "save") {
+        const on = await this.toggleSaved(design.id);
+        note(on ? `"${design.name}"을(를) 저장했어요. 디자인 목록 맨 앞에 보여요.` : "저장을 취소했어요.");
+        if (onSaved) onSaved();
+        render();
+        return;
       }
       if (act === "apply") { onApply(design); sheet.hidden = true; sheet.innerHTML = ""; }
       if (act === "publish") { await this.saveDesign(Object.assign({}, design, { published: !design.published })); note(design.published ? "공개를 취소했어요." : "마켓에 공개했어요. 공유 코드로 다른 사람에게 보낼 수 있어요."); render(); }
