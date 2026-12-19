@@ -144,6 +144,8 @@
 .zsc-st-md h2 { font-size: 19px; margin: 20px 0 8px; }
 .zsc-st-md h3 { font-size: 16px; margin: 16px 0 6px; }
 .zsc-st-md p { margin: 0 0 12px; }
+.zsc-st-md-photo { margin: 8px auto 0; border-radius: 12px; overflow: hidden; }
+.zsc-st-md-photo img { display: block; width: 100%; height: auto; }
 .zsc-st-md blockquote { margin: 0 0 12px; padding: 4px 12px; border-left: 3px solid #555; color: #bbb; }
 .zsc-st-md hr { border: 0; border-top: 1px solid #444; margin: 16px 0; }
 .zsc-st-md img { max-width: 100%; border-radius: 8px; }
