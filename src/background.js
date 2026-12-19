@@ -53,7 +53,7 @@ async function generateStage(payload) {
   const userPrompt = buildUserPrompt(payload);
   const text = settings.provider === "claude"
     ? await callClaude(settings.apiKey, userPrompt)
-    : await callGemini(settings.apiKey, settings.geminiModel || DEFAULT_GEMINI_MODEL, userPrompt);
+    : await callGeminiWithRetry(settings.apiKey, settings.geminiModel || DEFAULT_GEMINI_MODEL, userPrompt);
 
   const html = extractHtml(text);
   if (!/<html|<body|<div/i.test(html)) {
@@ -63,6 +63,33 @@ async function generateStage(payload) {
 }
 
 const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+// 고른 모델이 붐비면(503) 차례로 시도해 볼 다른 무료 모델들.
+const BACKUP_GEMINI_MODELS = ["gemini-3.6-flash", "gemini-4-hydrogen"];
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// 503(서버 붐빔)은 잠깐 뒤 다시 하면 대부분 풀린다.
+// 같은 모델로 2초, 5초 기다렸다 다시 하고, 그래도 안 되면 다른 무료 모델로 바꿔 본다.
+async function callGeminiWithRetry(apiKey, model, userPrompt) {
+  const models = [model, ...BACKUP_GEMINI_MODELS.filter((m) => m !== model)];
+  let lastError;
+  for (const candidate of models) {
+    for (const wait of [0, 2000, 5000]) {
+      if (wait) await sleep(wait);
+      try {
+        return await callGemini(apiKey, candidate, userPrompt);
+      } catch (error) {
+        lastError = error;
+        if (error.status === 404) break;          // 없는 모델이면 다음 모델로
+        if (error.status !== 503 && error.status !== 500) throw error; // 다른 오류는 바로 알림
+      }
+    }
+  }
+  if (lastError && lastError.status === 503) {
+    throw new Error("지금 Gemini 서버가 붐벼요 (Google 쪽 문제예요). 1~2분 뒤에 다시 눌러 주세요.");
+  }
+  throw lastError;
+}
 
 async function callGemini(apiKey, model, userPrompt) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
@@ -79,9 +106,13 @@ async function callGemini(apiKey, model, userPrompt) {
   if (!response.ok) {
     const message = data && data.error ? data.error.message : response.statusText;
     if (response.status === 429) {
-      throw new Error("무료 사용량을 다 썼어요. 잠시 뒤에 다시 시도하거나 설정에서 다른 모델을 골라 주세요.");
+      const error = new Error("무료 사용량을 다 썼어요. 잠시 뒤에 다시 시도하거나 설정에서 다른 모델을 골라 주세요.");
+      error.status = 429;
+      throw error;
     }
-    throw new Error(`Gemini API 오류 (${response.status}): ${message}`);
+    const error = new Error(`Gemini API 오류 (${response.status}): ${message}`);
+    error.status = response.status;
+    throw error;
   }
   const candidate = data.candidates && data.candidates[0];
   if (!candidate || !candidate.content) {
