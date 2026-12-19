@@ -52,7 +52,7 @@ ZSC.studio.BLOCKS = {
       ["rumor", "남들이 하는 말 (선택)"], ["info", "정보 (한 줄에 하나, 라벨: 값)", "area"], ["secret", "숨긴 이야기 (선택, 독자가 눌러야 보여요)", "area"]],
     md: (b, t) => [
       `### ${ZSC.studio.mark(t)}${b.name}${b.epithet ? " — " + b.epithet : ""}`,
-      ZSC.studio.imageMd(b.image, b.name),
+      b.name ? ZSC.studio.imageMd(b.image, b.name) : "",
       b.desc || "",
       b.rumor ? `> "${String(b.rumor).replace(/^["“]|["”]$/g, "")}"` : "",
       ZSC.studio.lines(ZSC.studio.pairs(b.info).map(([k, v]) => `◇ ${ZSC.studio.labelText(k, t)} ┊ ${v}`)),
@@ -172,7 +172,12 @@ Object.assign(ZSC.studio, {
   },
 
   // 인터넷 주소인 사진만 마크다운에 넣는다. 내 컴퓨터에서 올린 사진(data:)은 제타 글자 수를 넘기므로 넣지 않는다.
-  imageMd(url, alt) { return /^https?:\/\//.test(url || "") ? `![${String(alt || "").replace(/[\[\]]/g, "")}](${url})` : ""; },
+  // 사진 자리 표시. 소개글에 넣을 때는 이 자리에서 글을 끊고 그 사이에 제타 이미지 칸으로 사진을 올린다.
+  PHOTO_SLOT: "\u0001zsc-photo\u0001",
+  imageMd(url, alt) {
+    if (ZSC.studio._photoSlots) return url ? ZSC.studio.PHOTO_SLOT : "";
+    return /^https?:\/\//.test(url || "") ? `![${String(alt || "").replace(/[\[\]]/g, "")}](${url})` : "";
+  },
   isLocalImage(url) { return /^data:image\//.test(url || ""); },
 
   newBlock(type, data) { return Object.assign({ id: Math.random().toString(36).slice(2, 9), type }, data || {}); },

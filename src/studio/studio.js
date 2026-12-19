@@ -8,13 +8,31 @@ Object.assign(ZSC.studio, {
 
   // 제타 소개글 입력칸에 이미 쓴 글
   introField() { return document.querySelector('textarea[name="about.contents.0.content"]'); },
+  // 소개글은 글 칸과 이미지 칸이 번갈아 들어 있다. 글 칸을 차례대로 이어 붙인 것이 지금 소개글이다.
+  introFields() { return [...document.querySelectorAll('textarea[name^="about.contents."]')].filter((t) => /^about\.contents\.\d+\.content$/.test(t.name)); },
+  introText() { return this.introFields().map((t) => t.value.trim()).filter(Boolean).join("\n\n"); },
+
+  // 블록을 사진 자리에서 끊은 글 조각들. 조각 사이사이에 사진이 하나씩 들어간다. (조각 수 = 사진 수 + 1)
+  introParts(blocks, tokens, mark) {
+    ZSC.studio._photoSlots = true;
+    let md;
+    try { md = this.serialize(blocks, tokens); } finally { ZSC.studio._photoSlots = false; }
+    const photos = this.photoList(blocks);
+    const chunks = md.split(this.PHOTO_SLOT).map((x) => x.replace(/^\s+|\s+$/g, ""));
+    const parts = [chunks[0]];
+    chunks.slice(1).forEach((chunk, i) => {
+      if (i < photos.length) parts.push(chunk);
+      else parts[parts.length - 1] = [parts[parts.length - 1], chunk].filter(Boolean).join("\n\n");
+    });
+    parts[parts.length - 1] += mark || "";
+    return { parts, photos: photos.slice(0, parts.length - 1) };
+  },
 
   async open() {
     const saved = await ZSC.util.get(this.draftKey(), null);
     let state = saved;
     // 이미 쓴 소개글이 있으면 그 글로 시작한다. 임시 저장본이 지금 소개글과 같을 때만 임시 저장본을 쓴다. (올린 사진 등이 살아 있게)
-    const field = this.introField();
-    const written = field ? field.value : "";
+    const written = this.introText();
     // 임시 저장본은 그때의 소개글(base)을 기억한다. 소개글이 그 뒤로 안 바뀌었으면 임시 저장본이 더 최신이다.
     const draftFits = saved && (this.sameIntro(this.serialize(saved.blocks, saved.tokens), written) || (saved.base !== undefined && this.sameIntro(saved.base, written)));
     if (written.trim() && !draftFits) state = this.stateFromIntro(written, saved);
@@ -97,10 +115,11 @@ Object.assign(ZSC.studio, {
     let lastDesignKey = "";
     let design = null; // 지금 고른 디자인 (블록 이름표에 씀)
 
-    const output = () => {
-      const md = this.serialize(state.blocks, state.tokens);
-      return state.design ? md + this.encodeMark(state.design, design && design.colors ? state.colors : null, this.toContent(state.blocks).order, this.photoList(state.blocks).map((p) => p.code)) : md;
+    const outputParts = () => {
+      const mark = state.design ? this.encodeMark(state.design, design && design.colors ? state.colors : null, this.toContent(state.blocks).order, this.photoList(state.blocks).map((p) => p.code)) : "";
+      return this.introParts(state.blocks, state.tokens, mark);
     };
+    const output = () => outputParts().parts.filter((x) => x.trim()).join("\n\n");
     const renderDesign = async () => {
       const box = $(".zsc-st-design");
       if (!design) { box.innerHTML = `<p class="zsc-st-empty">디자인을 고르지 않았어요. 확장 사용자도 일반 독자와 같은 글을 봐요.</p>`; lastDesignKey = ""; return; }
@@ -124,10 +143,10 @@ Object.assign(ZSC.studio, {
     const update = () => {
       const md = output();
       const result = this.check(md, state.blocks);
-      // 원문 보기는 제타가 실제로 보여 주는 모습대로: 글 속 사진은 지워지고, 올린 사진은 글 아래 이미지 칸으로 차례대로 붙는다.
-      const photos = this.photoList(state.blocks);
-      $(".zsc-st-md").innerHTML = this.renderMarkdown(md).replace(/<p>\s*<img[^>]*>\s*<\/p>|<img[^>]*>/g, "")
-        + photos.map((p) => `<div class="zsc-st-md-photo"><img src="${esc(p.url)}" alt=""></div>`).join("");
+      // 원문 보기는 제타가 실제로 보여 주는 모습대로: 글 칸과 이미지 칸이 번갈아 나온다. 인물 사진은 이름 바로 아래에 온다.
+      const { parts, photos } = outputParts();
+      $(".zsc-st-md").innerHTML = parts.map((part, i) => this.renderMarkdown(part)
+        + (photos[i] ? `<div class="zsc-st-md-photo"><img src="${esc(photos[i].url)}" alt=""></div>` : "")).join("");
       $(".zsc-st-count").textContent = `${result.chars.toLocaleString()} / 10,000자`;
       $(".zsc-st-count").classList.toggle("zsc-error", result.chars > this.LIMITS.chars || result.images > this.LIMITS.images);
       $(".zsc-st-warn").innerHTML = result.warnings.map((w) => `<li>${esc(w)}</li>`).join("");
@@ -341,15 +360,13 @@ Object.assign(ZSC.studio, {
         }
         // 한 번 누르면 넣고, 임시 저장하고, 사진을 올린 뒤 닫는다.
         target.disabled = true;
-        const done = await this.insertIntoZeta(md);
+        const { parts, photos } = outputParts();
+        if (photos.length) msg("소개글에 넣는 중이에요. 사진을 하나씩 올려요…");
+        const done = await this.insertParts(parts, photos);
         if (done === "inserted") {
-          state.base = md;
+          state.base = this.introText() || md;
           clearTimeout(saveTimer);
           await ZSC.util.set(this.draftKey(), state);
-          if (this.photoList(state.blocks).length) {
-            msg("소개글에 넣었어요. 사진을 소개글 이미지 칸에 올리는 중…");
-            await this.uploadPhotos(state.blocks);
-          }
           modal.remove();
           return;
         }
@@ -778,39 +795,67 @@ Object.assign(ZSC.studio, {
 
   // 제타 소개글은 글 속 사진 문법(![]())을 지우고, 사진은 "이미지 칸"으로만 보여 준다.
   // 그래서 사진을 제타 소개글의 사진 올리기 칸에 직접 올린다. 전에 올린 사진(zeta-stage-N)은 먼저 지운다.
-  async uploadPhotos(blocks) {
-    const photos = this.photoList(blocks);
+  // 소개글에 넣기: 글 조각과 사진을 번갈아 넣는다.
+  // 제타는 사진을 올리면 맨 끝에 [이미지 칸, 빈 글 칸]을 붙인다. 그래서 첫 글 칸에 첫 조각을 넣고,
+  // 사진을 하나 올릴 때마다 새로 생긴 글 칸에 다음 조각을 넣는다. 전에 우리가 올린 사진(zeta-stage-N)은 먼저 지운다.
+  async insertParts(parts, photos) {
+    const editor = await this.findIntroEditor();
+    if (!editor) return "missing";
+    if (editor.tagName !== "TEXTAREA") return this.insertIntoZeta(parts.filter((x) => x.trim()).join("\n\n"));
     const heading = ZSC.util.findHeading("소개글");
     const section = heading && (heading.closest("section") || heading.parentElement);
     const input = section && section.querySelector('input[type="file"]');
-    if (!input) return 0;
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set;
+    const setText = (ta, value) => { setter.call(ta, value); ta.dispatchEvent(new Event("input", { bubbles: true })); };
+    const fields = () => this.introFields();
     const labels = () => [...section.querySelectorAll("*")].filter((el) => !el.children.length && /^zeta-stage-\d+\.(jpg|png)$/.test(el.textContent.trim()));
     const closeDialog = () => { const ok = [...document.querySelectorAll("button")].find((b) => /^(삭제|확인)$/.test(b.textContent.trim()) && b.offsetParent && !b.closest(".zsc-st")); if (ok) ok.click(); return !!ok; };
-    for (let k = 0; k < 12; k++) {
+    // 1. 전에 올린 사진 지우기 (휴지통 버튼은 그 칸의 첫 버튼, 뒤에 숨은 버튼이 하나 더 있다)
+    for (let k = 0; k < 15; k++) {
       const label = labels()[0];
       if (!label) break;
       let row = label;
       for (let j = 0; j < 6 && row && !row.querySelector("button"); j++) row = row.parentElement;
-      const buttons = row ? [...row.querySelectorAll("button")] : [];
-      if (!buttons.length) break;
-      buttons[buttons.length - 1].click();
+      const button = row && (row.querySelector('button[data-sentry-element="IconButton"]') || [...row.querySelectorAll("button")].find((b) => b.offsetHeight > 0));
+      if (!button) break;
+      button.click();
       await sleep(500);
       closeDialog();
-      await sleep(300);
+      await sleep(200);
     }
-    if (!photos.length) return 0;
-    const transfer = new DataTransfer();
+    // 2. 글 칸 정리: 첫 칸에 첫 조각, 남은 글 칸은 비운다.
+    fields().forEach((ta, i) => setText(ta, i === 0 ? parts[0] : ""));
+    // 3. 사진을 하나씩 올리고, 새로 생긴 글 칸에 다음 조각을 넣는다.
     for (const [i, photo] of photos.entries()) {
-      try { transfer.items.add(await this.photoFile(photo.url, `zeta-stage-${i + 1}.jpg`)); } catch (error) { /* 못 읽은 사진은 건너뛴다 */ }
+      const next = parts[i + 1] || "";
+      let file = null;
+      try { file = input && await this.photoFile(photo.url, `zeta-stage-${i + 1}.jpg`); } catch (error) { file = null; }
+      const before = { labels: labels().length, fields: fields().length };
+      if (file) {
+        const transfer = new DataTransfer();
+        transfer.items.add(file);
+        input.files = transfer.files;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+        for (let k = 0; k < 40 && !(labels().length > before.labels && fields().length > before.fields); k++) {
+          if (k % 4 === 3) closeDialog();
+          await sleep(250);
+        }
+      }
+      const list = fields();
+      if (file && list.length > before.fields) {
+        setText(list[list.length - 1], next);
+      } else {
+        // 사진을 못 올렸으면 그 자리 조각은 앞 글 칸 뒤에 이어 붙인다.
+        const last = list[list.length - 1];
+        setText(last, [last.value, next].filter((x) => x && x.trim()).join("\n\n"));
+      }
     }
-    if (!transfer.files.length) return 0;
-    input.files = transfer.files;
-    input.dispatchEvent(new Event("change", { bubbles: true }));
-    for (let k = 0; k < 40 && labels().length < transfer.files.length; k++) await sleep(500);
     closeDialog();
-    return labels().length;
+    editor.scrollIntoView({ block: "center" });
+    return "inserted";
   },
+
 
   // 사진 주소 → 제타에 올릴 파일. 제타는 256px보다 작은 사진을 받지 않아서 작으면 키운다.
   async photoFile(url, name) {
