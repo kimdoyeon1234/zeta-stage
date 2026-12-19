@@ -48,6 +48,18 @@
         "src/page.css"
       ],
       "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://frame.pingpong.ai/*"
+      ],
+      "all_frames": true,
+      "js": [
+        "src/common.js",
+        "src/scene/shared.js",
+        "src/scene/chat.js",
+        "src/scene/adapter.js"
+      ]
     }
   ],
   "sandbox": {
