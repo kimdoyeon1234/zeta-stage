@@ -6,7 +6,25 @@ Object.assign(ZSC.studio, {
   // 블록 목록 → 디자인이 쓰는 내용 객체
   toContent(blocks) {
     const c = this.emptyContent();
+    // 블록 순서를 디자인에 넘긴다: [[종류, 번호], ...]
+    const KINDS = { text: "sections", rules: "rules", character: "characters", ranks: "ranks", secret: "secrets", timeline: "timeline", timetable: "timetable",
+      chat: "chat", image: "images", relation: "relations", notice: "notices", start: "start", question: "question" };
+    const size = (k) => (["timeline", "timetable", "chat"].includes(k) ? (c[k].rows.length ? 1 : 0) : ["start", "question"].includes(k) ? (c[k] ? 1 : 0) : c[k].length);
+    c.order = [];
     for (const b of blocks) {
+      const kind = KINDS[b.type];
+      const before = kind ? size(kind) : 0;
+      this.addBlock(c, b);
+      if (kind && size(kind) > before && !c.order.some((x) => x[0] === kind && x[1] === before)) {
+        if (["timeline", "timetable", "chat", "relations", "notices", "start", "question"].includes(kind)) { if (!c.order.some((x) => x[0] === kind)) c.order.push([kind, 0]); }
+        else for (let i = before; i < size(kind); i++) c.order.push([kind, i]);
+      }
+    }
+    return c;
+  },
+
+  // 블록 하나를 내용 객체에 더한다
+  addBlock(c, b) {
       if (b.type === "title") { c.title = b.text || ""; c.sub = b.sub || ""; }
       if (b.type === "tagline" && !c.tagline) c.tagline = b.text || "";
       if (b.type === "tags") c.tags.push(...this.parseTags(b.text));
@@ -28,8 +46,6 @@ Object.assign(ZSC.studio, {
       if (b.type === "text" && b.text) c.sections.push({ title: b.title || "", text: b.text });
       if (b.type === "start") c.start = b.text || "";
       if (b.type === "notice") c.notices.push(...this.splitLines(b.items));
-    }
-    return c;
   },
 
   // 디자인이 받는 내용의 빈 모양. 새 칸은 hook부터 아래 (실제 소개글 구성: 훅, 세계 규칙, 서열, 기밀, 떡밥, 장르 전용 칸)
@@ -85,8 +101,10 @@ Object.assign(ZSC.studio, {
   MARK_START: "\u2060\u2063",
   MARK_END: "\u2063\u2060",
   // 기본 템플릿은 작가가 고른 색도 같이 적는다: "zsd:디자인ID|배경,카드,글자,포인트,네온,네온세기"
-  encodeMark(designId, theme) {
-    const body = designId + (theme ? "|" + this.packTheme(theme) : "");
+  // 순서도 적는다: "zsd:디자인ID|색|s0.r0.c0.c1" (색이 없으면 비워 둔다)
+  encodeMark(designId, theme, order) {
+    const ord = this.packOrder(order);
+    const body = designId + (theme || ord ? "|" + (theme ? this.packTheme(theme) : "") : "") + (ord ? "|" + ord : "");
     const bits = [...new TextEncoder().encode("zsd:" + body)].map((n) => n.toString(2).padStart(8, "0")).join("");
     return this.MARK_START + bits.replace(/0/g, "\u200b").replace(/1/g, "\u200c") + this.MARK_END;
   },
@@ -100,6 +118,29 @@ Object.assign(ZSC.studio, {
     const bytes = new Uint8Array(bits.match(/.{8}/g).map((b) => parseInt(b, 2)));
     const decoded = new TextDecoder().decode(bytes);
     return decoded.startsWith("zsd:") ? decoded.slice(4).split("|")[0] : null;
+  },
+  ORDER_CODE: { sections: "s", rules: "r", characters: "c", ranks: "k", secrets: "x", timeline: "l", timetable: "t", chat: "m", images: "i", relations: "e", notices: "n", start: "a", question: "q" },
+  packOrder(order) {
+    if (!Array.isArray(order) || !order.length) return "";
+    return order.map(([k, i]) => (this.ORDER_CODE[k] || "") + i).filter((x) => /^[a-z]\d+$/.test(x)).join(".");
+  },
+  decodeOrder(text) {
+    const raw = this.markBody(text);
+    const packed = raw ? raw.split("|")[2] : "";
+    if (!packed) return null;
+    const back = {};
+    Object.entries(this.ORDER_CODE).forEach(([k, v]) => { back[v] = k; });
+    return packed.split(".").map((x) => { const m = x.match(/^([a-z])(\d+)$/); return m && back[m[1]] ? [back[m[1]], +m[2]] : null; }).filter(Boolean);
+  },
+  markBody(text) {
+    const s = String(text || "");
+    const i = s.lastIndexOf(this.MARK_START);
+    const j = s.lastIndexOf(this.MARK_END);
+    if (i < 0 || j <= i) return null;
+    const bits = s.slice(i + this.MARK_START.length, j).replace(/\u200b/g, "0").replace(/\u200c/g, "1");
+    if (!/^[01]+$/.test(bits) || bits.length % 8) return null;
+    const decoded = new TextDecoder().decode(new Uint8Array(bits.match(/.{8}/g).map((b) => parseInt(b, 2))));
+    return decoded.startsWith("zsd:") ? decoded.slice(4) : null;
   },
   decodeTheme(text) {
     const s = String(text || "");

@@ -25,6 +25,30 @@
     window.metaOf = (ch) => info(ch).concat((ch.traits || []).map(e)).join(" · ");
     window.hookLines = () => (H.lines.length ? H.lines : c.tagline ? c.tagline.split("\n") : []);
     window.allRules = () => (c.rules || []).reduce((a, r) => a.concat(r.items), []);
+    // 작가가 편집기에서 정한 블록 순서. c.order = [[종류, 번호], ...]. 없으면 디자인 기본 순서.
+    const HAS = { sections: c.sections.length, rules: (c.rules || []).length, characters: c.characters.length, ranks: (c.ranks || []).length, secrets: (c.secrets || []).length,
+      timeline: TL.rows.length ? 1 : 0, timetable: TT.rows.length ? 1 : 0, chat: CH.rows.length ? 1 : 0, images: imgs.length, relations: c.relations.length ? 1 : 0,
+      notices: c.notices.length ? 1 : 0, start: c.start ? 1 : 0, question: c.question ? 1 : 0 };
+    window.orderList = (defaults) => {
+      const out = [], seen = {};
+      (Array.isArray(c.order) ? c.order : []).forEach((x) => { const k = x && x[0], i = x && +x[1]; if (HAS[k] && i >= 0 && i < HAS[k] && !seen[k + i]) { seen[k + i] = 1; out.push([k, i]); } });
+      defaults.forEach((k) => { for (let i = 0; i < (HAS[k] || 0); i++) if (!seen[k + i]) { seen[k + i] = 1; out.push([k, i]); } });
+      return out;
+    };
+    // 연출 템플릿은 장면 단위로 순서를 바꾼다. CUT(장면 이름, 그 장면이 쓰는 종류, 지금 길이)로 장면 경계를 적고, 마지막에 reorderCuts로 다시 잇는다.
+    window.__cuts = [];
+    window.CUT = (name, kinds, at) => { __cuts.push([name, kinds, at]); };
+    window.reorderCuts = (h) => {
+      const cuts = __cuts.splice(0);
+      if (cuts.length < 2) return h;
+      const end = cuts[cuts.length - 1][2];
+      const parts = cuts.slice(0, -1).map((x, j) => ({ kinds: x[1], html: h.slice(x[2], cuts[j + 1][2]), j }));
+      const list = orderList(parts.reduce((a, p) => a.concat(p.kinds), []));
+      const pos = (kinds) => { const i = list.findIndex((x) => kinds.indexOf(x[0]) >= 0); return i < 0 ? 1e9 : i; };
+      parts.forEach((p) => { p.pos = pos(p.kinds); });
+      parts.sort((a, b) => a.pos - b.pos || a.j - b.j);
+      return h.slice(0, cuts[0][2]) + parts.map((p) => p.html).join("") + h.slice(end);
+    };
     // 작가가 고른 색 (기본 템플릿만)
     window.applyTheme = () => {
       const t = c.theme;
@@ -79,6 +103,11 @@ p{margin:0}.txt p+p{margin-top:10px}
 .rows div{display:flex;align-items:baseline;gap:12px;padding:9px 2px;border-bottom:1px solid var(--line);font-size:14.5px}
 .rows div span{min-width:64px;font-size:12.5px;color:var(--sub)}
 .rows div small{color:var(--sub);font-size:12.5px}
+.chat{display:grid;gap:12px}.bub{display:flex;gap:10px;align-items:flex-start}
+.bub .av{flex:none;width:36px;height:36px;border-radius:50%;overflow:hidden;background:var(--phbg);display:grid;place-items:center;--sil:#0c0b0d}
+.bub .av b{font-size:14px;color:var(--c-point)}.bub .avi{width:100%;height:100%;object-fit:cover}
+.bub .bn{font-size:12.5px;font-weight:600;color:var(--sub)}.bub .bn small{margin-left:6px;font-weight:400;font-size:11px}
+.bub .bt{display:inline-block;margin-top:4px;padding:9px 13px;border-radius:4px 14px 14px 14px;background:var(--c-card);border:1px solid var(--line);font-size:14.5px;line-height:1.6;box-shadow:0 0 10px -4px var(--g)}
 .rows div.me{font-weight:700;color:var(--c-point);text-shadow:0 0 10px var(--g)}
 .rows div.me:after{content:"지금 여기";margin-left:auto;font-size:11px;font-weight:500;padding:4px 8px;border-radius:10px;background:var(--c-point);color:var(--c-card);box-shadow:0 0 12px var(--g);text-shadow:none;white-space:nowrap}
 .img{display:block;width:100%;margin-top:16px;border-radius:6px}
@@ -144,32 +173,39 @@ p{margin:0}.txt p+p{margin-top:10px}
     if (H.quote) h += '<p class="quote">“' + e(H.quote) + "”</p>";
     if (c.tags.length) h += '<p class="tags">' + c.tags.map((t) => "#" + e(t)).join(" ") + "</p>";
     h += '<div class="orn"><i></i><b>◆</b><i></i></div></header>';
-    c.sections.forEach((s) => { h += "<h2>" + e(s.title || LBL.world) + '</h2><div class="txt"><p>' + L(s.text) + "</p></div>"; });
-    (c.rules || []).forEach((r) => { h += (r.title || !c.sections.length ? "<h2>" + e(r.title || LBL.world) + "</h2>" : "") + '<ol class="rules">' + r.items.map((x) => "<li>" + e(x) + "</li>").join("") + "</ol>"; });
-    imgs.forEach((x) => { h += pic(x.url, "img"); });
-    if (c.characters.length) {
-      h += "<h2>" + e(LBL.people) + '</h2><div class="people">';
-      c.characters.forEach((ch) => {
-        h += '<article class="person">' + phc(ch, "ph") + "<div><div class=\"name\">" + e(ch.name) + "</div>" + (ch.epithet ? '<div class="ep">' + e(ch.epithet) + "</div>" : "") +
-          (ch.desc ? '<p class="desc">' + L(ch.desc) + "</p>" : "") + (ch.rumor ? '<p class="rum">“' + e(ch.rumor) + "”</p>" : "") +
-          (metaOf(ch) ? '<div class="meta">' + metaOf(ch) + "</div>" : "") + (ch.secret ? sec("숨긴 이야기", ch.secret) : "") + "</div></article>";
-      });
-      h += "</div>";
+    const R = {
+      sections: (i) => { const s = c.sections[i]; return "<h2>" + e(s.title || LBL.world) + '</h2><div class="txt"><p>' + L(s.text) + "</p></div>"; },
+      rules: (i) => { const r = c.rules[i]; return "<h2>" + e(r.title || LBL.world) + '</h2><ol class="rules">' + r.items.map((x) => "<li>" + e(x) + "</li>").join("") + "</ol>"; },
+      images: (i) => pic(imgs[i].url, "img"),
+      ranks: (i) => { const r = c.ranks[i]; return "<h2>" + e(r.title || "서열") + '</h2><div class="rows">' + r.items.map((x, j) => '<div class="' + (x.mine ? "me" : "") + '"><span>' + (x.note ? e(x.label) : j + 1) + "</span>" + e(x.note || x.label) + "</div>").join("") + "</div>"; },
+      timeline: () => "<h2>" + e(TL.title || "타임라인") + '</h2><div class="rows">' + TL.rows.map((r) => "<div><span>" + e(r.time) + "</span>" + e(r.text) + "</div>").join("") + "</div>",
+      timetable: () => { const hot = TT.rows.findIndex((r) => r.note); return "<h2>" + e(TT.title || "시간표") + '</h2><div class="rows">' + TT.rows.map((r, i) => '<div class="' + (i === hot ? "me" : "") + '"><span>' + e((r.day + " " + r.time).trim()) + "</span>" + e(r.name) + (r.note ? " <small>· " + e(r.note) + "</small>" : "") + "</div>").join("") + "</div>"; },
+      chat: () => {
+        const who = (n) => c.characters.find((ch) => n && (n.indexOf(ch.name) >= 0 || ch.name.indexOf(n) >= 0));
+        return "<h2>" + e(CH.title || "대화") + '</h2><div class="chat">' + CH.rows.map((r) => { const ch = who(r.name);
+          return '<div class="bub"><div class="av">' + (ch ? phc(ch, "avi") : "<b>" + e((r.name || "?").slice(0, 1)) + "</b>") + '</div><div><div class="bn">' + e(r.name || "") + (r.time ? "<small>" + e(r.time) + "</small>" : "") + '</div><div class="bt">' + e(r.text) + "</div></div></div>"; }).join("") + "</div>";
+      },
+      relations: () => '<h2>관계</h2><div class="rows">' + c.relations.map((r) => "<div><span>" + e(r[1]) + "</span>" + e(r[0]) + " · " + e(r[2]) + "</div>").join("") + "</div>",
+      notices: () => '<h2>주의사항</h2><ol class="rules">' + c.notices.map((x) => "<li>" + e(x) + "</li>").join("") + "</ol>",
+      start: () => '<div class="start">' + L(c.start) + "</div>",
+      question: () => '<p class="end">' + L(c.question) + "</p>",
+    };
+    const person = (ch) => '<article class="person">' + phc(ch, "ph") + "<div><div class=\"name\">" + e(ch.name) + "</div>" + (ch.epithet ? '<div class="ep">' + e(ch.epithet) + "</div>" : "") +
+      (ch.desc ? '<p class="desc">' + L(ch.desc) + "</p>" : "") + (ch.rumor ? '<p class="rum">“' + e(ch.rumor) + "”</p>" : "") +
+      (metaOf(ch) ? '<div class="meta">' + metaOf(ch) + "</div>" : "") + (ch.secret ? sec("숨긴 이야기", ch.secret) : "") + "</div></article>";
+    // 편집기의 블록 순서대로 그린다. 연달아 있는 인물 카드, 숨긴 이야기는 한 묶음으로 보여 준다.
+    const list = orderList(["sections", "rules", "images", "characters", "ranks", "timeline", "timetable", "chat", "relations", "notices", "secrets", "start", "question"]);
+    for (let k = 0; k < list.length; k++) {
+      const [kind, i] = list[k];
+      if (kind === "characters" || kind === "secrets") {
+        const run = [i];
+        while (list[k + 1] && list[k + 1][0] === kind) run.push(list[++k][1]);
+        if (kind === "characters") h += "<h2>" + e(LBL.people) + '</h2><div class="people">' + run.map((j) => person(c.characters[j])).join("") + "</div>";
+        else h += "<h2>" + e(LBL.secret) + '</h2><div class="secrets">' + run.map((j) => sec(c.secrets[j].title || "열어 보기", c.secrets[j].text)).join("") + "</div>";
+        continue;
+      }
+      h += R[kind](i);
     }
-    (c.ranks || []).forEach((r) => {
-      h += "<h2>" + e(r.title || "서열") + '</h2><div class="rows">' + r.items.map((x, i) => '<div class="' + (x.mine ? "me" : "") + '"><span>' + (x.note ? e(x.label) : i + 1) + "</span>" + e(x.note || x.label) + "</div>").join("") + "</div>";
-    });
-    if (TL.rows.length) h += "<h2>" + e(TL.title || "타임라인") + '</h2><div class="rows">' + TL.rows.map((r) => "<div><span>" + e(r.time) + "</span>" + e(r.text) + "</div>").join("") + "</div>";
-    if (TT.rows.length) {
-      const hot = TT.rows.findIndex((r) => r.note);
-      h += "<h2>" + e(TT.title || "시간표") + '</h2><div class="rows">' + TT.rows.map((r, i) => '<div class="' + (i === hot ? "me" : "") + '"><span>' + e((r.day + " " + r.time).trim()) + "</span>" + e(r.name) + (r.note ? " <small>· " + e(r.note) + "</small>" : "") + "</div>").join("") + "</div>";
-    }
-    if (CH.rows.length) h += "<h2>" + e(CH.title || "대화") + '</h2><div class="rows">' + CH.rows.map((r) => "<div><span>" + e(r.name || r.time) + "</span>" + e(r.text) + "</div>").join("") + "</div>";
-    if (c.relations.length) h += '<h2>관계</h2><div class="rows">' + c.relations.map((r) => "<div><span>" + e(r[1]) + "</span>" + e(r[0]) + " · " + e(r[2]) + "</div>").join("") + "</div>";
-    if (c.notices.length) h += '<h2>주의사항</h2><ol class="rules">' + c.notices.map((x) => "<li>" + e(x) + "</li>").join("") + "</ol>";
-    if ((c.secrets || []).length) h += "<h2>" + e(LBL.secret) + '</h2><div class="secrets">' + c.secrets.map((s) => sec(s.title || "열어 보기", s.text)).join("") + "</div>";
-    if (c.start) h += '<div class="start">' + L(c.start) + "</div>";
-    if (c.question) h += '<p class="end">' + L(c.question) + "</p>";
     app.innerHTML = h;
   }
 
@@ -278,6 +314,7 @@ p{margin:0}.txt p+p{margin-top:10px}
     if (hl.length) h += '<p class="hook">' + hl.map(e).join("<br>") + "</p>";
     if (H.quote) h += '<p class="line">“' + e(H.quote) + "”</p>";
     h += '<div class="rule b"></div></section>';
+    CUT("hall", ["characters"], h.length);
     if (c.characters.length) {
       h += '<section class="hall"><div class="hcur l">' + CUR + '</div><div class="hcur r">' + CUR + '</div><div class="hval">' + VAL + '</div><div class="sign">The Portrait Hall<b>초상화의 방</b></div><div class="walls' + (c.characters.length === 1 ? " one" : "") + '">';
       c.characters.forEach((ch) => {
@@ -290,6 +327,7 @@ p{margin:0}.txt p+p{margin-top:10px}
       });
       h += "</div></section>";
     }
+    CUT("chamber", ["rules","ranks"], h.length);
     const rule = (c.rules || [])[0], rank = (c.ranks || [])[0];
     if (rule || rank) {
       h += '<section class="chamber' + (rule && rank ? "" : " solo") + '">';
@@ -297,6 +335,7 @@ p{margin:0}.txt p+p{margin-top:10px}
       if (rank) h += '<div class="tap"><div class="rod"></div><div class="banner"><svg class="cr" viewBox="0 0 52 30"><use href="#fcrown"/></svg><div class="ttl2">' + e(rank.title || "서열") + "</div><ol>" + rank.items.map((x) => '<li class="' + (x.mine ? "me" : "") + '"><span>' + e(x.note ? x.label + " " + x.note : x.label) + "</span>" + (x.mine ? "<small>you are here</small>" : "") + "</li>").join("") + '</ol></div><svg class="tassel2" viewBox="0 0 30 70"><path d="M15 0v10" stroke="#d9b46a" stroke-width="2"/><ellipse cx="15" cy="16" rx="7" ry="7" fill="url(#goldg)"/><path d="M8 22h14l-1 5H9z" fill="url(#goldg)"/><path d="M9 27v38M11 27v40M13 27v38M15 27v41M17 27v39M19 27v40M21 27v37" stroke="#d9b46a" stroke-width="1.2"/></svg></div>';
       h += "</section>";
     }
+    CUT("desk", ["sections","secrets","images","start","question"], h.length);
     const docs = c.sections.filter((s, i) => i > 0 || (c.rules || []).length || !/세계|배경/.test(s.title || "") ? true : true);
     if (docs.length || (c.secrets || []).length || c.question || c.start) {
       h += '<section class="desk">';
@@ -314,6 +353,8 @@ p{margin:0}.txt p+p{margin-top:10px}
       if (c.question) h += '<div class="ps">' + L(c.question) + "</div>";
       h += "</section>";
     }
+    CUT(null, [], h.length);
+    h = reorderCuts(h);
     app.innerHTML = h;
     app.querySelectorAll("[data-flip]").forEach((f) => { const t = () => f.classList.toggle("on"); f.addEventListener("click", t); f.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); t(); } }); });
   }
@@ -529,7 +570,9 @@ p{margin:0}.txt p+p{margin-top:10px}
     if (hl.length) h += '<p class="hook">' + hl.map(e).join("<br>") + "</p>";
     if (H.quote) h += '<p class="q">“' + e(H.quote) + "”</p>";
     h += '<div class="bar"></div></header>';
+    CUT("brief", ["sections"], h.length);
     c.sections.forEach((s) => { h += '<section><div class="lbl">' + e(s.title || "사건 개요") + '</div><div class="brief">' + L(s.text) + "</div></section>"; });
+    CUT("board", ["characters","question"], h.length);
     const chs = c.characters.slice(0, 5);
     if (chs.length) {
       const P = chs.length <= 3 ? [[37.5, 5], [5, 45], [70, 45]] : [[5, 5], [70, 5], [5, 45], [70, 45], [37.5, 25]];
@@ -548,17 +591,24 @@ p{margin:0}.txt p+p{margin-top:10px}
       h += "</div></section>";
       chs.forEach((ch) => { if (ch.desc || metaOf(ch)) h += ""; });
     }
+    CUT("cctv", ["timeline"], h.length);
     if (TL.rows.length) {
       const SC = ['<rect width="160" height="100" fill="#3a434b"/><path d="M0 100L60 40h40l60 60z" fill="#2b3239"/><path d="M60 40V10h40v30" fill="#4a545d"/><rect x="66" y="16" width="28" height="22" fill="#6b7680"/>', '<rect width="160" height="100" fill="#323a42"/><path d="M0 100L70 30h20l70 70z" fill="#262c33"/><path d="M80 44c-3 0-5 2-5 5s1 4 2 5c-4 1-7 3-7 8v4h20v-4c0-5-3-7-7-8 1-1 2-3 2-5s-2-5-5-5z" fill="#0b0d10"/>', '<rect width="160" height="100" fill="#2b3239"/><rect x="20" y="18" width="120" height="70" fill="#3f4a53"/><rect x="20" y="60" width="120" height="28" fill="#566370"/><circle cx="128" cy="28" r="7" fill="none" stroke="#9aa5b0" stroke-width="1.5"/>', '<rect width="160" height="100" fill="#1c2126"/><circle cx="60" cy="56" r="40" fill="#3a434b" opacity=".6"/>'];
       h += '<section><div class="lbl">' + e(TL.title || "CCTV 기록") + '</div><div class="cctv">' + TL.rows.map((r, i) => '<div class="cam"><div class="screen"><svg viewBox="0 0 160 100" preserveAspectRatio="xMidYMid slice">' + SC[i % 4] + '</svg><span class="ts">CAM 0' + ((i % 4) + 1) + (r.time ? " · " + e(r.time) : "") + '</span><span class="rec">REC</span></div><div class="cap"><b>' + e(r.time || "") + "</b>" + e(r.text) + "</div></div>").join("") + "</div></section>";
     }
+    CUT("bags", ["rules"], h.length);
     const ev = allRules();
     if (ev.length) h += '<section><div class="lbl">' + e(((c.rules || [])[0] || {}).title || "증거물") + '</div><div class="bags">' + ev.map((x, i) => '<div class="bag"><span class="tag">EVIDENCE #' + (i + 1) + "</span><br>" + e(x) + "</div>").join("") + "</div></section>";
+    CUT("files", ["secrets"], h.length);
     const files = c.characters.filter((ch) => ch.secret).map((ch) => ({ t: ch.name + " 진술서", s: ch.epithet || "", pre: ch.desc || "", text: ch.secret })).concat((c.secrets || []).map((s) => ({ t: s.title || "비공개 기록", s: "", pre: "", text: s.text })));
     if (files.length) h += '<section><div class="lbl">진술서</div><div class="files">' + files.map((f) => '<details class="file"><summary><div class="t">' + e(f.t) + (f.s ? "<small>" + e(f.s) + "</small>" : "") + '</div><span class="stamp">CLASSIFIED</span></summary><div class="body">' + (f.pre ? e(f.pre) + " " : "") + '<span class="redact">' + L(f.text) + "</span></div></details>").join("") + '</div><div class="hint">▸ 진술서를 누르면 지운 줄이 벗겨져요</div></section>';
+    CUT("mx", ["images","ranks","chat","timetable","relations","notices"], h.length);
     const m = misc(["sections", "rules", "timeline", "secrets", "question", "start"]);
     if (m) h += '<section class="mx">' + m + "</section>";
+    CUT("end", ["start"], h.length);
     if (c.start || (!chs.length && c.question)) h += '<p class="end">' + L(c.start || "") + (!chs.length && c.question ? '<span class="hand">' + L(c.question) + "</span>" : "") + "</p>";
+    CUT(null, [], h.length);
+    h = reorderCuts(h);
     app.innerHTML = h;
   }
   STAGES.push({
@@ -674,7 +724,9 @@ section{margin-top:52px}
     if (CH.rows.length) { const r = CH.rows[CH.rows.length - 1]; notis.push(["T", CH.title || "메시지", r.time || "", r.name, r.text]); }
     h += '<div class="phone"><div class="scr"><div class="island"></div><div class="lock"><div class="status"><span>' + e(t) + '</span><span>5G <i></i></span></div><div class="d">오늘</div><div class="t">' + e(t) + "</div>" +
       notis.map((n) => '<div class="noti"><div class="a"><b' + (n[0] === "T" ? ' style="background:#7dd3c0"' : "") + ">" + n[0] + "</b>" + e(n[1]) + "<span>" + e(n[2]) + '</span></div><div class="m"><strong>' + e(n[3]) + "</strong>" + e(n[4]) + "</div></div>").join("") + '<div class="swipe"></div></div><div class="appv"><div class="bar"><b>핫게시판</b><span>' + e(c.sub || "") + "</span></div>";
+    CUT("notice", ["rules"], h.length);
     (c.rules || []).forEach((r) => { h += '<div class="notice"><b>공지</b>' + e(r.title || "이용 안내") + "<ul>" + r.items.map((x) => "<li>" + e(x) + "</li>").join("") + "</ul></div>"; });
+    CUT("posts", ["sections","chat"], h.length);
     c.sections.forEach((s, i) => {
       h += '<article class="post"><div class="who"><i></i>익명 · ' + (i ? "1시간 전" : "3분 전") + (i ? "" : "<em>HOT</em>") + "</div><h3>" + e(s.title || "제목 없음") + "</h3><p>" + L(s.text) + "</p>";
       if (i === 0) {
@@ -685,6 +737,7 @@ section{margin-top:52px}
       h += "</article>";
     });
     if (!post && CH.rows.length) h += '<article class="post"><h3>' + e(CH.title || "대화") + '</h3><div class="cm">' + CH.rows.map((r) => '<div class="c1"><b>' + e(r.name) + "</b> " + e(r.text) + "<small>" + e(r.time) + "</small></div>").join("") + "</div></article>";
+    CUT("tt", ["timetable"], h.length);
     if (TT.rows.length) {
       const DAYS = ["월", "화", "수", "목", "금"].concat(TT.rows.some((r) => /[토일]/.test(r.day)) ? ["토", "일"] : []);
       const times = [...new Set(TT.rows.map((r) => r.time || "-"))].sort();
@@ -697,12 +750,17 @@ section{margin-top:52px}
       });
       h += "</div></div>";
     }
+    CUT("ids", ["characters"], h.length);
     if (c.characters.length) {
       h += '<div class="ids">' + c.characters.map((ch) => '<div class="flip"' + (ch.secret ? " data-flip" : "") + '><div class="card"><div class="front"><div class="ph">' + phc(ch, "pimg") + '</div><div><div class="u">STUDENT ID</div><div class="n">' + e(ch.name) + "</div>" + (ch.epithet ? '<div class="dp">' + e(ch.epithet) + "</div>" : "") + (ch.desc ? '<div class="ds">' + L(ch.desc) + "</div>" : "") + (ch.rumor ? '<div class="ds">“' + e(ch.rumor) + "”</div>" : "") + '</div><span class="qr"></span></div>' + (ch.secret ? '<div class="back"><b>학생증 뒷면</b><p>' + L(ch.secret) + "</p></div>" : "") + "</div></div>").join("") + (c.characters.some((ch) => ch.secret) ? '<div class="tap">학생증을 누르면 뒷면이 보여요</div>' : "") + "</div>";
     }
+    CUT("mx", ["images","ranks","timeline","relations","notices","start"], h.length);
     const m = misc(["sections", "rules", "chat", "timetable", "secrets", "images", "question"]);
     if (m) h += '<div class="mx">' + m + "</div>";
+    CUT("dm", ["secrets"], h.length);
     (c.secrets || []).forEach((s) => { h += '<details class="dm"><summary><i>?</i><div><b>' + e(s.title || "익명") + "</b><small>쪽지가 도착했어요</small></div><em>1</em></summary><div class=\"bub\">" + L(s.text) + "</div></details>"; });
+    CUT(null, [], h.length);
+    h = reorderCuts(h);
     h += '<div class="home"></div></div></div></div>';
     if (c.question) h += '<p class="end">' + L(c.question) + "</p>";
     app.innerHTML = h;
@@ -837,6 +895,7 @@ section{margin-top:52px}
     h += "</header>";
     const who = (n) => c.characters.find((ch) => n && (n.indexOf(ch.name) >= 0 || ch.name.indexOf(n) >= 0));
     const av = (n) => { const ch = who(n); return '<div class="av">' + (ch ? phc(ch, "pimg") : '<div class="pimg sil">' + SILH({ info: [] }) + "</div>") + "</div>"; };
+    CUT("win", ["chat","sections","rules"], h.length);
     if (CH.rows.length || c.sections.length) {
       const last = CH.rows[CH.rows.length - 1] || {};
       const typer = CH.rows.length ? CH.rows.slice().reverse().find((r) => r.name !== (c.characters[c.characters.length - 1] || {}).name) || last : null;
@@ -848,9 +907,11 @@ section{margin-top:52px}
       });
       h += "</div>" + (typer ? '<div class="typing"><span><i></i><i></i><i></i></span>' + e(typer.name) + " 님이 입력 중…</div>" : "") + '<div class="input">' + e(CH.title || "") + "에 메시지 보내기</div></section></div></div>";
     }
+    CUT("badges", ["characters"], h.length);
     if (c.characters.length) {
       h += '<div class="lbl">사원증</div><div class="badges">' + c.characters.map((ch) => '<div class="lan"><svg class="strap" viewBox="0 0 120 70"><path d="M8 0L54 66h12L112 0h-16L60 52 24 0z" fill="#1f6f68"/></svg><span class="clip"></span><div class="flip"' + (ch.secret ? " data-flip" : "") + '><div class="card"><div class="fr"><div class="logo">' + e((c.sub && c.sub.length < 14 ? c.sub : "ID CARD").toUpperCase()) + '</div><div class="ph">' + phc(ch, "pimg") + '</div><div class="n">' + e(ch.name) + "</div>" + (ch.epithet ? '<div class="r">' + e(ch.epithet) + "</div>" : "") + '<div class="bc"></div></div>' + (ch.secret ? '<div class="bk"><b>인사 기록 · 대외비</b><p>' + L(ch.secret) + "</p></div>" : "") + "</div></div>" + (ch.desc ? '<p class="desc">' + L(ch.desc) + "</p>" : "") + (ch.rumor ? '<p class="desc">“' + e(ch.rumor) + "”</p>" : "") + "</div>").join("") + "</div>" + (c.characters.some((ch) => ch.secret) ? '<div class="tap">사원증을 누르면 뒷면이 보여요</div>' : "");
     }
+    CUT("team", ["ranks","timeline"], h.length);
     const rank = (c.ranks || [])[0];
     if (rank || TL.rows.length) {
       h += '<div class="lbl">' + e((rank && rank.title) || "팀") + '</div><div class="row' + (rank && TL.rows.length ? "" : " solo") + '">';
@@ -859,10 +920,15 @@ section{margin-top:52px}
       h += "</div>";
     }
     (c.ranks || []).slice(1).forEach(() => {});
+    CUT("mx", ["images","timetable","relations","notices","start"], h.length);
     const m = misc(["sections", "rules", "chat", "ranks", "timeline", "secrets", "question"]);
     if (m) h += '<div class="mx">' + m + "</div>";
+    CUT("rumor", ["secrets"], h.length);
     if ((c.secrets || []).length) h += '<div class="lbl">' + e(c.secrets[0].title || "소문") + "</div>" + c.secrets.map((s) => '<details class="rumor"><summary><span class="hint">눌러서 엿듣기</span><div class="t">' + e(s.title || "들은 이야기") + '</div><div class="blur">' + L(s.text) + "</div></summary></details>").join("");
+    CUT("end", ["question"], h.length);
     if (c.question) h += '<p class="end">' + L(c.question) + "</p>";
+    CUT(null, [], h.length);
+    h = reorderCuts(h);
     app.innerHTML = h;
     app.querySelectorAll("[data-flip]").forEach((f) => f.addEventListener("click", () => f.classList.toggle("on")));
   }
@@ -1008,20 +1074,29 @@ section{margin-top:52px}
     if (hl.length) h += '<p class="hook">' + hl.map(e).join("<br>") + "</p>";
     if (H.quote) h += '<p class="q">“' + e(H.quote) + "”</p>";
     h += '</header><svg class="mtn" viewBox="0 0 640 150" preserveAspectRatio="none"><defs><linearGradient id="fg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2622" stop-opacity=".9"/><stop offset="1" stop-color="#12100e" stop-opacity="0"/></linearGradient></defs><path d="M0 110 C60 70 90 40 140 60 S220 20 270 50 340 90 400 40 480 10 530 60 600 80 640 50 V150 H0z" fill="url(#fg)"/><path d="M0 130 C80 100 120 80 180 100 S280 70 340 95 430 120 500 85 590 100 640 90 V150 H0z" fill="#1e1b18" opacity=".8"/></svg>';
+    CUT("txt", ["sections"], h.length);
     c.sections.forEach((s) => { h += '<div class="lbl">' + e(s.title || "이야기") + '</div><p class="txt">' + L(s.text) + "</p>"; });
+    CUT("scrolls", ["characters"], h.length);
     if (c.characters.length) {
       const SILK = ["#2b3a3a,#344645", "#3a2a2a,#4a3434", "#2e2a3a,#3a3448", "#3a3422,#4a422c"];
       h += '<div class="lbl">족 자</div><div class="scrolls' + (c.characters.length === 1 ? " one" : "") + '">' + c.characters.map((ch, i) => '<div class="hang"><svg class="cord" viewBox="0 0 100 38" preserveAspectRatio="none"><path d="M50 2L6 38M50 2L94 38" stroke="#8a6a2a" stroke-width="1.5" fill="none" vector-effect="non-scaling-stroke"/></svg><div class="rod"></div><div class="silk" style="background:linear-gradient(90deg,' + SILK[i % 4].split(",")[0] + "," + SILK[i % 4].split(",")[1] + " 50%," + SILK[i % 4].split(",")[0] + ')"><div class="paper"><div class="por">' + phc(ch, "pimg") + '</div><div class="nm">' + e(ch.name) + (ch.epithet ? "<small>" + e(ch.epithet) + "</small>" : "") + '</div><span class="stamp">' + e(ch.name.slice(0, 1)) + "</span>" + (ch.rumor ? '<p class="rm">“' + e(ch.rumor) + "”</p>" : "") + (ch.desc ? "<p>" + L(ch.desc) + "</p>" : "") + (metaOf(ch) ? '<div class="meta">' + metaOf(ch) + "</div>" : "") + "</div></div>" + (ch.secret ? '<details class="roll"><summary><span class="bottom"></span><span class="tip">족자 끝을 내려 펼치기</span></summary><div class="more">' + L(ch.secret) + '</div><span class="bottom"></span></details>' : '<span class="bottom"></span>') + "</div>").join("") + "</div>";
     }
+    CUT("stele", ["rules"], h.length);
     (c.rules || []).forEach((r) => { h += '<div class="lbl">법 도</div><div class="stele"><h3>' + e(r.title || "법도") + "</h3><ol>" + r.items.map((x) => "<li>" + e(x) + "</li>").join("") + "</ol></div>"; });
+    CUT("lanterns", ["ranks"], h.length);
     (c.ranks || []).forEach((r) => {
       const mi = r.items.findIndex((x) => x.mine);
       h += '<div class="lbl">' + e(r.title || "경지") + '</div><div class="lanterns">' + r.items.map((x, i) => '<div class="lv' + (mi >= 0 && i >= mi ? " lit" : "") + (x.mine ? " me" : "") + '" style="--d:' + (r.items.length - i) * 0.4 + 's"><span class="lamp"></span><div class="tx"><b>' + e(x.label) + "</b>" + e(x.note || "") + "</div></div>").join("") + "</div>";
     });
+    CUT("mx", ["images","timeline","timetable","chat","relations","notices","start"], h.length);
     const m = misc(["sections", "rules", "ranks", "secrets", "question"]);
     if (m) h += '<div class="mx">' + m + "</div>";
+    CUT("tal", ["secrets"], h.length);
     (c.secrets || []).forEach((s) => { h += '<div class="lbl">' + e(s.title || "봉 인") + '</div><div class="tal"><details><summary><div class="fu"><svg viewBox="0 0 100 230"><g fill="none" stroke="#a3221a" stroke-width="3" stroke-linecap="round"><path d="M50 8v40M30 20h40M34 34c10 6 22 6 32 0"/><circle cx="50" cy="80" r="18"/><path d="M50 62v36M32 80h36"/><path d="M28 120h44M50 112v80M34 140c8 10 24 10 32 0M30 170l40 10M70 170l-40 10M40 205h20"/></g></svg></div><div class="tip">부적을 떼면 봉인이 풀려요</div></summary><div class="msg">' + L(s.text) + "</div></details></div>"; });
+    CUT("end", ["question"], h.length);
     if (c.question) h += '<p class="end">' + L(c.question) + "</p>";
+    CUT(null, [], h.length);
+    h = reorderCuts(h);
     app.innerHTML = h;
   }
   STAGES.push({
