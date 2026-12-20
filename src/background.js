@@ -322,6 +322,12 @@ async function readClaudeStream(body) {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  // 대화창 iframe은 바깥 탭 주소를 못 읽어서, 대화방 구분용으로 탭 주소를 알려 준다.
+  if (message.type === "tab-url") {
+    sendResponse({ url: (sender.tab && sender.tab.url) || "" });
+    return;
+  }
+
   if (message.type === "extract-profile") {
     extractProfile(message.payload)
       .then((profile) => sendResponse({ ok: true, profile }))

@@ -13,9 +13,21 @@ ZSC.story = {
   ui: { open: false, tab: "patch", tag: "", query: "", form: null, preview: false },
 
   // ---------- 저장 ----------
+  // 대화창 주소의 run= 값은 들어올 때마다 바뀐다. 그래서 바깥 제타 탭 주소(대화방 ID)로 방을 구분한다.
+  roomId: null,
   room() {
+    return this.roomId || "default";
+  },
+  async resolveRoom() {
+    const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+    let url = "";
+    try {
+      const res = await chrome.runtime.sendMessage({ type: "tab-url" });
+      url = (res && res.url) || "";
+    } catch (e) { /* 백그라운드가 잠깐 깨어나지 않았을 때 */ }
+    const pick = (u) => { try { const m = new URL(u).pathname.match(uuid); return m && m[0]; } catch (e) { return null; } };
     const m = (location.hash + "&" + location.search).match(/[#&?]run=([^&]+)/);
-    return m ? decodeURIComponent(m[1]) : "default";
+    return pick(url) || pick(location.href) || (m ? decodeURIComponent(m[1]) : "default");
   },
   key(name, perRoom) {
     return "sm:" + name + (perRoom ? ":" + this.room() : "");
@@ -718,7 +730,17 @@ ZSC.story = {
   async mount() {
     if (this.mounted || !document.querySelector('textarea[name="message"]')) return;
     this.mounted = true;
+    this.roomId = await this.resolveRoom();
     await this.load();
+    // 제타 안에서 다른 대화방으로 옮겨 가도 대화창이 새로 열리지 않을 수 있어서 가끔 다시 확인한다.
+    setInterval(async () => {
+      const id = await this.resolveRoom();
+      if (id === this.roomId) return;
+      this.roomId = id;
+      await this.load();
+      this.applyView(); this.placeFab();
+      if (this.ui.open) this.render();
+    }, 2000);
     this.injectStyle();
     this.listenSend();
     chrome.storage.onChanged.addListener(() => this.load().then(() => { this.applyView(); this.placeFab(); }));
