@@ -179,9 +179,11 @@ ZSC.story = {
   },
 
   // ---------- 내 말풍선 접기 ----------
+  // 보낼 때 붙인 메모는 제타에 그대로 저장돼서 내 말풍선에도 보인다. 화면에서만 표시 뒤쪽을 전부 숨긴다.
+  // 메모는 여러 문단으로 나뉘어 그려지므로, 표시가 든 글자부터 말풍선 끝까지 문서 순서대로 모두 가린다.
+  // React가 그리는 노드라 지우지 않고 숨기기만 하고, 다시 그려지면 또 숨긴다.
   foldBubbles() {
     document.querySelectorAll('[role="log"] .ml-auto .chat').forEach((chat) => {
-      if (chat.dataset.zsmFolded) return;
       const full = chat.textContent;
       const at = full.indexOf(this.MARK);
       if (at < 0) return;
@@ -189,15 +191,28 @@ ZSC.story = {
       let seen = 0;
       let node;
       while ((node = walker.nextNode())) {
-        if (seen + node.data.length > at) {
-          node.data = node.data.slice(0, at - seen).replace(/\s+$/, "");
-          let next = node.nextSibling;
-          while (next) { const n = next.nextSibling; next.remove(); next = n; }
-          break;
-        }
+        if (seen + node.data.length > at) break;
         seen += node.data.length;
       }
-      chat.dataset.zsmFolded = "1";
+      if (!node) return;
+      node.data = node.data.slice(0, at - seen).replace(/\s+$/, "");
+      const hide = (n) => {
+        if (n.nodeType === Node.TEXT_NODE) n.data = "";
+        else if (n.nodeType === Node.ELEMENT_NODE) n.style.display = "none";
+      };
+      for (let cur = node; cur && cur !== chat; cur = cur.parentNode) {
+        for (let next = cur.nextSibling; next; next = next.nextSibling) hide(next);
+      }
+      // 메모 앞의 빈 줄(줄바꿈, 빈 문단)도 가린다.
+      for (let cur = node; cur && cur !== chat; cur = cur.parentNode) {
+        if (cur.nodeType === Node.TEXT_NODE ? cur.data.trim() : cur.textContent.trim()) break;
+        for (let prev = cur.previousSibling; prev; prev = prev.previousSibling) {
+          if (prev.nodeType === Node.ELEMENT_NODE && prev.tagName !== "BR" && prev.textContent.trim()) break;
+          if (prev.nodeType === Node.TEXT_NODE && prev.data.trim()) { prev.data = prev.data.replace(/\s+$/, ""); break; }
+          hide(prev);
+        }
+        if (cur.nodeType === Node.ELEMENT_NODE) cur.style.display = "none";
+      }
     });
   },
 
