@@ -1,15 +1,14 @@
 // [Story Manager] 제타 대화창(frame.pingpong.ai) 안에서 쓰는 사용자 도구.
-// - 프롬프트 패치: 켜 둔 지시문을 메시지를 보낼 때 뒤에 붙인다. 내 말풍선에서는 접어서 작은 표시만 남긴다.
-// - 내 인물 카드: 내가 이야기에 넣은 인물. 대화에 이름이나 별명이 나오면 설명을 붙여 AI가 잊지 않게 한다.
+// - 프롬프트 패치: 켜 둔 지시문을 메시지를 보낼 때 뒤에 붙인다. 내 말풍선에서는 붙인 메모를 숨긴다.
+// - 내 인물 카드: 내가 이야기에 넣은 인물. 대화에 이름이나 별명이 나오면 설명을 붙이고, 사진이 있으면 프로필 사진으로 쓴다.
 // - 사건 카드: 지난 사건과 앞으로 가고 싶은 방향. 해결된 사건은 기억으로, 미해결 사건은 이어 갈 방향으로 붙인다.
-// - 대화 프로필: 캐릭터 프로필 사진의 크기와 모양(동그라미, 둥근 네모)을 바꾼다.
 // 제타 대화창은 React라서, 입력창 값은 네이티브 setter로 바꾸고 input 이벤트를 보내야 상태에 반영된다.
 window.ZSC = window.ZSC || {};
 
 ZSC.story = {
   MARK: "\u2063[OOC",
   HEAD: "\u2063[OOC · 아래는 이야기 참고 메모예요. 답변에 그대로 드러내지 마세요]",
-  data: { custom: [], on: {}, stats: {}, people: [], events: [], view: { size: 32, shape: "circle" } },
+  data: { custom: [], on: {}, stats: {}, people: [], events: [] },
   ui: { open: false, tab: "patch", tag: "", query: "", form: null, preview: false },
 
   // ---------- 저장 ----------
@@ -39,10 +38,9 @@ ZSC.story = {
     this.data.stats = await g(this.key("stats"), {});
     this.data.people = await g(this.key("people", true), []);
     this.data.events = await g(this.key("events", true), []);
-    this.data.view = await g(this.key("view", true), { size: 32, shape: "circle" });
   },
   save(name) {
-    const perRoom = ["people", "events", "view"].includes(name);
+    const perRoom = ["people", "events"].includes(name);
     return ZSC.util.set(this.key(name, perRoom), this.data[name]);
   },
 
@@ -125,7 +123,7 @@ ZSC.story = {
   build(userText) {
     const speakers = this.speakers();
     const context = userText + "\n" + this.recentText(3);
-    const lines = { patch: [], person: [], event: [], scene: [] };
+    const lines = { patch: [], person: [], event: [] };
     this.activePatches(speakers).forEach(({ p, o }) => {
       lines.patch.push("· 지시: " + this.fillChar(p.text, o.scope === "char" ? o.char : "캐릭터"));
     });
@@ -143,22 +141,13 @@ ZSC.story = {
         lines.event.push(`· 지난 사건 "${e.title}": ${e.text} (이미 해결된 일이야)`);
       }
     });
-    // 대화 장면: 표정·배경을 등록한 캐릭터가 나오면, 앞뒤 상황을 아는 제타 AI가 답변 끝에 표정과 장소를 숨은 표시로 적게 한다.
-    const packs = (ZSC.scene && ZSC.scene.packs) || {};
-    Object.values(packs).forEach((pack) => {
-      const emotions = Object.keys(pack.emotions || {}).map((k) => SCENE_EMOTIONS[k]).filter(Boolean);
-      if (!pack.name || !emotions.length) return;
-      if (!speakers.includes(pack.name) && !this.mentioned([pack.name], context)) return;
-      const places = Object.values(pack.places || {}).map((p) => p.label).filter(Boolean);
-      lines.scene.push(`· 장면 표시: ${this.josa(pack.name, "이/가")} 답변에 나오면 맨 끝 줄에 ⟦장면: ${pack.name} / 표정 / 장소⟧ 라고 적어. 앞뒤 상황을 보고 표정은 ${emotions.join(", ")} 중 하나, 장소는 ${places.length ? places.join(", ") + " 중 하나, 그대로면 " : ""}"그대로"라고 적어. 대사에서 말로만 꺼낸 장소는 지금 있는 곳이 아니야`);
-    });
-    // 길이가 넘치면 장면, 사건, 인물, 패치 순으로 뒤에서부터 덜어 낸다.
+    // 길이가 넘치면 사건, 인물, 패치 순으로 뒤에서부터 덜어 낸다.
     const max = ZSC.storyRules.MAX_LENGTH - userText.length - this.HEAD.length - 4;
-    const order = ["scene", "event", "person", "patch"];
+    const order = ["event", "person", "patch"];
     const size = () => order.reduce((n, k) => n + lines[k].join("\n").length + 1, 0);
     let cut = 0;
     for (const k of order) while (lines[k].length && size() > max) { lines[k].pop(); cut++; }
-    const all = [...lines.patch, ...lines.person, ...lines.event, ...lines.scene];
+    const all = [...lines.patch, ...lines.person, ...lines.event];
     if (!all.length) return null;
     return {
       block: "\n\n" + this.HEAD + "\n" + all.join("\n"),
@@ -253,42 +242,19 @@ ZSC.story = {
     });
   },
 
-  // ---------- 대화 프로필 크기·모양, 내 인물 사진 ----------
-  // 모양과 크기는 CSS 한 장으로 건다. 새 대사가 흘러나오는 중에도 그려지는 순간부터 같은 모양이 된다.
-  viewCss() {
-    const { size, shape } = this.data.view;
-    if (size === 32 && shape === "circle") return "";
-    const h = shape === "tall" ? Math.round(size * 4 / 3) : size;
-    const r = shape === "circle" ? "999px" : Math.max(6, Math.round(size * 0.18)) + "px";
-    return `[role="log"] img.size-8[alt] { width: ${size}px !important; height: ${h}px !important; border-radius: ${r} !important; aspect-ratio: auto !important; object-fit: cover !important; }
-      [role="log"] button:has(> img.size-8[alt]) { width: auto !important; height: auto !important; border-radius: ${r} !important; }`;
-  },
-  applyView() {
-    if (!this.viewStyle) {
-      this.viewStyle = document.createElement("style");
-      document.head.appendChild(this.viewStyle);
-    }
-    const css = this.viewCss();
-    if (this.viewStyle.textContent !== css) this.viewStyle.textContent = css;
-    const want = Math.min(1024, Math.max(64, Math.ceil(this.data.view.size * 3 / 64) * 64));
+  // ---------- 내 인물 사진 ----------
+  // 내가 만든 인물이 대화에 나오면 그 인물 사진을 프로필로 쓴다. (제타에서는 기본 사진으로 나오는 엑스트라)
+  applyPhotos() {
     const people = this.data.people.filter((c) => c.photo);
+    if (!people.length) return;
     document.querySelectorAll('[role="log"] img.size-8[alt]').forEach((img) => {
-      // 내가 만든 인물이 대화에 나오면 그 인물 사진을 쓴다. (제타에서는 기본 사진으로 나오는 엑스트라)
+      if (img.closest(".ml-auto")) return;
       const name = img.alt.trim();
-      const person = !img.closest(".ml-auto") && people.find((c) => c.name === name || String(c.nick || "").split(",").map((x) => x.trim()).includes(name));
-      if (person) {
-        if (img.dataset.zsmPhoto !== person.name) {
-          img.dataset.zsmPhoto = person.name;
-          img.removeAttribute("srcset");
-          img.src = person.photo;
-        }
-        return;
-      }
-      // 크게 볼 때는 화면에 맞는 선명한 사진을 불러온다. (제타 사진 주소는 w=32처럼 크기를 받는다)
-      const m = img.src.match(/([?&])w=(\d+)/);
-      if (m && Number(m[2]) < want) {
+      const person = people.find((c) => c.name === name || String(c.nick || "").split(",").map((x) => x.trim()).includes(name));
+      if (person && img.dataset.zsmPhoto !== person.name) {
+        img.dataset.zsmPhoto = person.name;
         img.removeAttribute("srcset");
-        img.src = img.src.replace(/([?&])w=\d+/, "$1w=" + want).replace(/([?&])q=\d+/, "$1q=90");
+        img.src = person.photo;
       }
     });
   },
@@ -356,8 +322,6 @@ ZSC.story = {
       .zsm-preview { white-space: pre-wrap; font-size: 12px; color: #b8b8c0; background: rgba(0,0,0,.25); border-radius: 10px; padding: 8px 10px; }
       .zsm-empty { color: #8a8a92; text-align: center; padding: 18px 0; font-size: 12px; }
       .zsm-panel input[type=range] { accent-color: var(--zsm-primary); }
-      .zsm-view-demo { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 12px; background: rgba(0,0,0,.25); }
-      .zsm-view-demo i { background: #555 center / cover; flex: none; }
 `;
     document.head.appendChild(style);
     const box = document.querySelector('[data-testid="composer-input-box"]');
@@ -419,7 +383,7 @@ ZSC.story = {
   render() {
     if (!this.panel) return;
     const e = ZSC.util.escape;
-    const tabs = [["patch", "패치 마켓"], ["people", "내 인물"], ["events", "사건"], ["view", "대화 프로필"]];
+    const tabs = [["patch", "패치 마켓"], ["people", "내 인물"], ["events", "사건"]];
     const draft = this.composer() ? this.composer().value : "";
     const built = this.build(draft || " ");
     const length = built ? built.block.length : 0;
@@ -564,41 +528,11 @@ ZSC.story = {
       <div class="zsm-row"><button class="zsm-btn" data-act="new-event">사건 추가</button></div>`;
   },
 
-  demoStyle() {
-    const { size, shape } = this.data.view;
-    const h = shape === "tall" ? Math.round(size * 4 / 3) : size;
-    const r = shape === "circle" ? "999px" : Math.max(6, Math.round(size * 0.18)) + "px";
-    return `width:${size}px;height:${h}px;border-radius:${r};`;
-  },
-
-  render_view() {
-    const { size, shape } = this.data.view;
-    const shapes = [["circle", "동그라미"], ["rounded", "둥근 네모"], ["tall", "세로 네모"]];
-    const sample = (document.querySelector('[role="log"] img[alt].size-8:not(.ml-auto img)') || {}).src || "";
-    return `
-      <div class="zsm-view-demo"><i style="${this.demoStyle()}background-image:url('${ZSC.util.escape(sample)}')"></i><span class="zsm-label">캐릭터 대사 옆 프로필 사진이 이렇게 보여요.</span></div>
-      <label class="zsm-label">모양</label>
-      <div class="zsm-row">${shapes.map(([id, label]) => `<button class="zsm-chip ${shape === id ? "on" : ""}" data-shape="${id}">${label}</button>`).join("")}</div>
-      <label class="zsm-label">크기 ${size}px</label>
-      <input type="range" min="32" max="120" step="4" value="${size}" data-field="size" style="width:100%">
-      <div class="zsm-row"><button class="zsm-mini" data-act="view-reset">원래대로</button></div>`;
-  },
-
   // ---------- 입력 처리 ----------
   onInput(event) {
     const field = event.target.dataset.field;
     if (!field) return;
     if (field === "query") { this.ui.query = event.target.value; this.renderKeepFocus(event.target); return; }
-    if (field === "size") {
-      this.data.view.size = Number(event.target.value);
-      this.applyView();
-      this.save("view");
-      const label = event.target.previousElementSibling;
-      if (label) label.textContent = `크기 ${this.data.view.size}px`;
-      const demo = this.panel.querySelector(".zsm-view-demo i");
-      if (demo) demo.style.cssText = this.demoStyle() + `background-image:${demo.style.backgroundImage}`;
-      return;
-    }
     if (this.ui.form && field !== "photo") this.ui.form[field] = event.target.value;
   },
   renderKeepFocus(el) {
@@ -658,7 +592,6 @@ ZSC.story = {
     if (d.tag !== undefined && !d.formTag) this.ui.tag = d.tag;
     if (d.formTag) f.tags = f.tags.includes(d.formTag) ? f.tags.filter((x) => x !== d.formTag) : [...f.tags, d.formTag];
     if (d.status) f.status = d.status;
-    if (d.shape) { this.data.view.shape = d.shape; this.applyView(); await this.save("view"); }
     if (d.act !== "dd") this.ui.dd = null;
     switch (d.act) {
       case "dd": this.ui.dd = this.ui.dd === d.id ? null : d.id; break;
@@ -737,7 +670,6 @@ ZSC.story = {
         if (f.editIndex >= 0) this.data.events[f.editIndex] = ev; else this.data.events.push(ev);
         await this.save("events"); this.ui.form = null; break;
       }
-      case "view-reset": this.data.view = { size: 32, shape: "circle" }; this.applyView(); await this.save("view"); break;
       default: break;
     }
     if (d.act !== "share") this.ui.copied = null;
@@ -756,13 +688,13 @@ ZSC.story = {
       if (id === this.roomId) return;
       this.roomId = id;
       await this.load();
-      this.applyView(); this.placeFab();
+      this.applyPhotos(); this.placeFab();
       if (this.ui.open) this.render();
     }, 2000);
     this.injectStyle();
     this.listenSend();
-    chrome.storage.onChanged.addListener(() => this.load().then(() => { this.applyView(); this.placeFab(); }));
-    const tick = () => { this.foldBubbles(); this.watchResolved(); this.applyView(); this.placeFab(); };
+    chrome.storage.onChanged.addListener(() => this.load().then(() => { this.applyPhotos(); this.placeFab(); }));
+    const tick = () => { this.foldBubbles(); this.watchResolved(); this.applyPhotos(); this.placeFab(); };
     // 답변이 흘러나오는 동안에도 멈추지 않게, 미루기 대신 최대 0.1초에 한 번씩 돌린다.
     let timer = null;
     let last = 0;
