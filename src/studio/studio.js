@@ -313,13 +313,9 @@ Object.assign(ZSC.studio, {
         const cached = await ZSC.util.get(this.charCacheKey(), {});
         found.forEach((ch) => { if (!ch.desc && cached[ch.name]) ch.desc = cached[ch.name]; });
         if (!found.length) { msg("편집 화면에서 캐릭터를 찾지 못했어요. 프롬프트 탭에서 캐릭터 이름을 먼저 입력해 주세요.", true); return; }
-        msg("AI가 캐릭터 설정을 칸별로 정리하는 중이에요. (30초쯤)");
-        const failed = await this.structureCharacters(found);
         state.blocks = this.mergeCharacters(state.blocks, found);
-        if (!failed) state.blocks = this.mergeRelations(state.blocks, found);
         renderBlocks();
-        if (failed) msg(`AI 정리를 못 해서 설명을 그대로 넣었어요. (${failed})`, true);
-        else msg("");
+        msg("");
       }
       if (action === "market") this.openMarket(modal, { onApply: (d) => { setDesign(d.id); renderDesigns(); msg(`"${d.name}" 디자인을 적용했어요.`); }, onSaved: renderDesigns });
       if (action === "ai-design") this.openAiDesign(modal, state, async (d, blocks) => {
@@ -773,93 +769,11 @@ Object.assign(ZSC.studio, {
     return { desc: out.desc.join("\n"), info: out.info.join("\n"), secret: out.secret };
   },
 
-  // [P0] AI 캐릭터 설정 구조화: 프롬프트 탭의 캐릭터 설명을 AI로 정리해 ch.card(인물 카드 칸)와 ch.relations를 채운다.
-  // 정리한 데이터는 플롯 프로필로도 저장해서 등신대(키·고개·눈동자)가 키 값을 쓴다. 실패하면 오류 문구를 돌려준다.
-  async structureCharacters(found) {
-    const withDesc = found.filter((ch) => ch.desc);
-    if (!withDesc.length) return "캐릭터 설명이 비어 있어요";
-    let result;
-    try {
-      result = await chrome.runtime.sendMessage({
-        type: "extract-profile",
-        payload: {
-          title: ZSC.util.getPlotTitle(),
-          intro: "",
-          characters: found.map((ch) => `## ${ch.name}\n${ch.desc || "(설명 없음)"}`).join("\n\n"),
-        },
-      });
-    } catch (error) {
-      result = { ok: false, error: error.message };
-    }
-    if (!result || !result.ok) return (result && result.error) || "알 수 없는 오류";
-    const profile = result.profile;
-    for (const ch of found) {
-      const c = profile.characters.find((x) => x.name === ch.name);
-      if (!c) continue;
-      ch.card = this.cardFromProfile(c);
-      ch.relations = c.relations;
-      c.images = ch.image ? [ch.image] : [];
-    }
-    profile.updatedAt = Date.now();
-    await ZSC.util.set(ZSC.profile.storageKey(), profile);
-    return "";
-  },
-
-  // 정리된 인물 데이터를 인물 카드 칸으로 옮긴다. 정보 칸은 "라벨: 값" 한 줄씩.
-  cardFromProfile(c) {
-    const join = (list) => list.join(", ");
-    const info = [
-      ["나이", c.age],
-      ["키", c.height_cm ? `${c.height_cm}cm` : ""],
-      ["소속", c.affiliation],
-      ["성격", join(c.personality)],
-      ["좋아하는 것", join(c.likes)],
-      ["싫어하는 것", join(c.dislikes)],
-      ["말투", c.speech_style],
-    ].filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join("\n");
-    return {
-      epithet: c.epithet,
-      desc: c.one_line || c.personality_detail,
-      info,
-      secret: c.secret,
-    };
-  },
-
-  // 정리된 관계를 관계 블록에 "이름 - 관계 - 상대" 줄로 넣는다. 작가가 이미 쓴 관계 블록은 건드리지 않는다.
-  mergeRelations(blocks, found) {
-    const names = found.map((ch) => ch.name);
-    const rows = [];
-    for (const ch of found) {
-      for (const r of ch.relations || []) {
-        const target = r.target === "유저" || names.includes(r.target) ? r.target : "";
-        if (!target) continue;
-        const line = `${ch.name} - ${r.relation} - ${target}`;
-        if (!rows.includes(line)) rows.push(line);
-      }
-    }
-    if (!rows.length) return blocks;
-    const next = blocks.slice();
-    const i = next.findIndex((b) => b.type === "relation");
-    if (i >= 0 && !next[i].sample && String(next[i].rows || "").trim()) return next;
-    const block = this.newBlock("relation", { rows: rows.join("\n") });
-    if (i >= 0) { next[i] = block; return next; }
-    let at = -1;
-    next.forEach((b, j) => { if (b.type === "character") at = j; });
-    next.splice(at + 1, 0, block);
-    return next;
-  },
-
   mergeCharacters(blocks, found) {
     const next = blocks.slice();
     for (const ch of found) {
-      const raw = this.splitCharacterDesc(ch.desc);
-      const parts = { ...raw };
-      if (ch.card) Object.entries(ch.card).forEach(([k, v]) => { if (v) parts[k] = v; });
+      const parts = this.splitCharacterDesc(ch.desc);
       const same = next.find((b) => b.type === "character" && !b.sample && b.name === ch.name);
-      if (same && ch.card) {
-        // AI로 정리한 값은 작가가 정리를 눌렀을 때만 오니까 칸을 새로 채운다. 빈 값이 온 칸은 그대로 둔다.
-        ["epithet", "desc", "info", "secret"].forEach((k) => { if (parts[k]) same[k] = parts[k]; });
-      }
       if (same) {
         same.desc = same.desc || parts.desc;
         same.info = same.info || parts.info;
@@ -868,7 +782,7 @@ Object.assign(ZSC.studio, {
         if (!same.image || (ch.image && /^https:\/\/image\.zeta-ai\.io\/profile-image\//.test(same.image))) same.image = ch.image || same.image;
         continue;
       }
-      const block = this.newBlock("character", { name: ch.name, epithet: parts.epithet || "", desc: parts.desc, image: ch.image, info: parts.info, secret: parts.secret });
+      const block = this.newBlock("character", { name: ch.name, desc: parts.desc, image: ch.image, info: parts.info, secret: parts.secret });
       const sample = next.findIndex((b) => b.type === "character" && b.sample);
       if (sample >= 0) { next[sample] = block; continue; }
       let at = -1;
