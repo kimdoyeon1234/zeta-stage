@@ -86,10 +86,28 @@ ZSC.resolve = {
       if (v && v.length) { verbs.add(v); break; }
     }
     const done = String(ev.done || "").split(",").map((w) => w.trim()).filter(Boolean);
+    // 비밀 사건: 누군가 모르는 사실이 밝혀지면 풀린다. 행동 대신 "알게 됨/털어놓음" 꼴을 보고,
+    // 대상은 이름의 명사와 내용 속 장소·물건(에서/에/을/를/로가 붙은 단어)으로 잡는다.
+    if (this.SECRET.test(ev.title + " " + ev.text)) {
+      const detail = new Set([...targets].filter((t) => !/(과|와|의)$/.test(t)));
+      title.forEach((w) => { if (/(과|와|의)$/.test(w)) detail.delete(w); });
+      text.forEach((w) => {
+        const m = w.match(/^(.{2,}?)(에서|에게|에|을|를|으로|로)$/);
+        if (m && !/(에게)$/.test(w)) detail.add(m[1]);
+      });
+      ["비밀", "이전", "예전", "옛날", "오늘", "어제", "나중", "지금", "사실"].forEach((w) => detail.delete(w));
+      [...detail].forEach((t) => (this.SAME_NOUN.find((g) => g.includes(t)) || []).forEach((x) => detail.add(x)));
+      return { secret: true, targets: [...detail], verbs: [], forms: this.KNOW, done };
+    }
     const forms = [...verbs].flatMap((v) => this.stems(v)).flatMap((v) => this.forms(v));
     return { targets: [...targets].filter((t) => t.length >= 1), verbs: [...verbs], forms: [...new Set(forms)], done };
   },
 
+  SECRET: /(모르|몰라|모른|숨기|숨긴|숨겨|비밀)/,
+  // 모르던 사실이 드러났다는 꼴
+  KNOW: ["알았", "알게 됐", "알게 되었", "알게 된", "알아챘", "알아차렸", "눈치챘", "깨달았", "알아봤", "기억났", "기억해 냈", "기억해냈",
+    "들켰", "들통", "털어놨", "털어놓았", "고백했", "밝혔", "말해 줬", "말해줬", "얘기했", "이야기했", "사실은", "사실 "],
+  SAME_NOUN: [["아래집", "아랫집", "윗집", "위층", "아래층", "아랫층"], ["원룸촌", "원룸"]],
   BLOCK: /(못|안 |않|없었|없어|아직|려고|ㄹ게|을게|줄게|줄래|주세요|해 주|다고|대요|래요|싶|면 |거예요|거야|게요)/,
   sentences(text) {
     return String(text).split(/(?<=[.!?。\n…~])\s*/).map((s) => s.trim()).filter(Boolean);
