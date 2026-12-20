@@ -48,8 +48,15 @@
       if (!faces.length) return null;
       const face = faces[faces.length - 1];
       // 본문(.chat)과 말한 사람 이름만 읽는다. (사진 위 표시 글자는 빼고)
+      // 지문(기울임 글씨 em)은 *...*로 감싸서, 장소는 지문에서만 읽을 수 있게 한다.
+      const textOf = (chat) => {
+        const copy = chat.cloneNode(true);
+        copy.querySelectorAll("em").forEach((em) => em.replaceWith(`*${em.textContent.trim()}*`));
+        copy.querySelectorAll("p").forEach((p) => p.append("\n"));
+        return copy.textContent.replace(/\n{2,}/g, "\n").trim();
+      };
       const read = (part) => [...part.querySelectorAll("img[alt].size-8, .chat")]
-        .map((el) => (el.tagName === "IMG" ? `[${el.alt}]` : el.innerText.trim())).join("\n");
+        .map((el) => (el.tagName === "IMG" ? `[${el.alt}]` : textOf(el))).join("\n");
       const text = list.slice(-2).map(read).join("\n").slice(-2000);
       return { ...face, text };
     },

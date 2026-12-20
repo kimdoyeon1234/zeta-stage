@@ -20,12 +20,30 @@ const SCENE_WORDS = {
 };
 function guessScene(message, emotions, places) {
   const text = String(message).split("\n").slice(-4).join(" ");
-  const emotion = Object.keys(SCENE_WORDS).find((k) => emotions.includes(k) && SCENE_WORDS[k].test(text))
-    || (emotions.includes("smile") && SCENE_WORDS.laugh.test(text) ? "smile" : "")
-    || (emotions.includes("laugh") && SCENE_WORDS.smile.test(text) ? "laugh" : "")
+  // 지문(*...*)만 읽는다. 대사 속 말("회의실에 가면 서류 있어요")은 지금 상황이 아니다.
+  const narration = (text.match(/\*[^*]+\*/g) || []).join(" ") || text;
+  // "웃지 않았다", "울지 못했다"처럼 부정이 붙은 표현은 뺀다.
+  const said = (re) => {
+    const g = new RegExp(re.source, "g");
+    let m;
+    while ((m = g.exec(narration))) if (!/^[^ .,]{0,3}(지 않|지 못|지도 않|없)/.test(narration.slice(m.index + m[0].length))) return true;
+    return false;
+  };
+  const emotion = Object.keys(SCENE_WORDS).find((k) => emotions.includes(k) && said(SCENE_WORDS[k]))
+    || (emotions.includes("smile") && said(SCENE_WORDS.laugh) ? "smile" : "")
+    || (emotions.includes("laugh") && said(SCENE_WORDS.smile) ? "laugh" : "")
     || (emotions.includes("neutral") ? "neutral" : emotions[0]);
-  // 장소는 작가가 붙인 이름(예: 노을 진 옥상)의 낱말이 대사에 나오면 그곳으로 옮긴다.
-  const hit = places.find(([, p]) => String(p.label || "").split(/\s+/).filter((w) => w.length >= 2).some((w) => text.includes(w)));
+  // 장소는 지문에 그 장소에 "있다"는 표현이 있을 때만 옮긴다. 가려는 곳, 가정, 약속은 제외.
+  const here = (word) => {
+    let i = narration.indexOf(word);
+    while (i >= 0) {
+      const after = narration.slice(i + word.length, i + word.length + 8);
+      if (!/^(에|으로|로)?\s?(가면|갈까|가자|가기로|가야|가려|갈 |가 볼|가봐)/.test(after)) return true;
+      i = narration.indexOf(word, i + 1);
+    }
+    return false;
+  };
+  const hit = places.find(([, p]) => String(p.label || "").split(/\s+/).filter((w) => w.length >= 2).some(here));
   return { emotion, place: hit ? hit[0] : "same", confidence: 0.8 };
 }
 

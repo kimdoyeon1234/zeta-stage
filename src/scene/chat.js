@@ -99,12 +99,15 @@ ZSC.scene = {
 
   // 화면에 있는 캐릭터 사진을 모두 장면으로 맞춘다. 아직 고른 적 없는 메시지는 바로 앞 장면을 이어서 쓴다.
   async refresh() {
-    let previous = null;
+    const previous = {};
     for (const avatar of this.adapter.avatars()) {
       const pack = this.packOf(avatar.name);
       if (!pack) continue;
-      const scene = (await this.recall(avatar.key)) || previous || { emotion: "neutral", place: "" };
-      previous = scene;
+      const before = previous[avatar.name] || { emotion: "neutral", place: "" };
+      const saved = await this.recall(avatar.key);
+      // 표시에서 표정을 못 알아봤거나 장소가 "그대로"면 그 캐릭터의 바로 앞 장면을 잇는다.
+      const scene = saved ? { emotion: saved.emotion || before.emotion, place: saved.keep ? before.place : saved.place } : before;
+      previous[avatar.name] = scene;
       this.paint(avatar, pack, scene);
     }
   },
@@ -116,9 +119,38 @@ ZSC.scene = {
     return saved;
   },
 
+  // 제타 AI가 답변 끝에 적은 ⟦장면: 이름 / 표정 / 장소⟧ 표시를 읽고 화면에서 지운다.
+  // (Story Manager가 보낼 때 붙이는 메모로 요청한다. 앞뒤 상황은 대화를 쓰는 제타 AI가 가장 잘 안다)
+  MARKER: /⟦\s*장면\s*[:：]\s*([^/⟧]+?)\s*\/\s*([^/⟧]+?)\s*\/\s*([^⟧]+?)\s*⟧/g,
+  takeMarkers() {
+    const avatars = this.adapter.avatars();
+    document.querySelectorAll('[role="log"] .chat').forEach((chat) => {
+      if (chat.closest(".ml-auto") || !chat.textContent.includes("⟦")) return;
+      const walker = document.createTreeWalker(chat, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        if (!node.data.includes("⟦")) continue;
+        node.data = node.data.replace(this.MARKER, (m, name, emotionLabel, placeLabel) => {
+          const pack = this.packOf(name.trim());
+          const row = chat.closest("[data-index]");
+          const avatar = pack && avatars.filter((a) => a.name === name.trim() && row && row.contains(a.img)).pop();
+          if (avatar) {
+            const emotion = Object.keys(pack.emotions).find((k) => SCENE_EMOTIONS[k] === emotionLabel.trim());
+            const place = Object.keys(pack.places || {}).find((k) => pack.places[k].label === placeLabel.trim());
+            const scene = { emotion: emotion || "", place: place || "", keep: !place, marked: true };
+            this.memory.set(avatar.key, scene);
+            ZSC.util.set("scenemsg:" + avatar.key, scene);
+          }
+          return "";
+        }).replace(/\s+$/, "");
+      }
+    });
+  },
+
   observe() {
     let timer;
     const check = () => {
+      this.takeMarkers();
       this.refresh();
       clearTimeout(timer);
       // 글자가 다 써질 때까지(스트리밍) 1.5초 기다린다.

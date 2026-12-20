@@ -125,7 +125,7 @@ ZSC.story = {
   build(userText) {
     const speakers = this.speakers();
     const context = userText + "\n" + this.recentText(3);
-    const lines = { patch: [], person: [], event: [] };
+    const lines = { patch: [], person: [], event: [], scene: [] };
     this.activePatches(speakers).forEach(({ p, o }) => {
       lines.patch.push("· 지시: " + this.fillChar(p.text, o.scope === "char" ? o.char : "캐릭터"));
     });
@@ -143,13 +143,22 @@ ZSC.story = {
         lines.event.push(`· 지난 사건 "${e.title}": ${e.text} (이미 해결된 일이야)`);
       }
     });
-    // 길이가 넘치면 사건, 인물, 패치 순으로 뒤에서부터 덜어 낸다.
+    // 대화 장면: 표정·배경을 등록한 캐릭터가 나오면, 앞뒤 상황을 아는 제타 AI가 답변 끝에 표정과 장소를 숨은 표시로 적게 한다.
+    const packs = (ZSC.scene && ZSC.scene.packs) || {};
+    Object.values(packs).forEach((pack) => {
+      const emotions = Object.keys(pack.emotions || {}).map((k) => SCENE_EMOTIONS[k]).filter(Boolean);
+      if (!pack.name || !emotions.length) return;
+      if (!speakers.includes(pack.name) && !this.mentioned([pack.name], context)) return;
+      const places = Object.values(pack.places || {}).map((p) => p.label).filter(Boolean);
+      lines.scene.push(`· 장면 표시: ${this.josa(pack.name, "이/가")} 답변에 나오면 맨 끝 줄에 ⟦장면: ${pack.name} / 표정 / 장소⟧ 라고 적어. 앞뒤 상황을 보고 표정은 ${emotions.join(", ")} 중 하나, 장소는 ${places.length ? places.join(", ") + " 중 하나, 그대로면 " : ""}"그대로"라고 적어. 대사에서 말로만 꺼낸 장소는 지금 있는 곳이 아니야`);
+    });
+    // 길이가 넘치면 장면, 사건, 인물, 패치 순으로 뒤에서부터 덜어 낸다.
     const max = ZSC.storyRules.MAX_LENGTH - userText.length - this.HEAD.length - 4;
-    const order = ["event", "person", "patch"];
+    const order = ["scene", "event", "person", "patch"];
     const size = () => order.reduce((n, k) => n + lines[k].join("\n").length + 1, 0);
     let cut = 0;
     for (const k of order) while (lines[k].length && size() > max) { lines[k].pop(); cut++; }
-    const all = [...lines.patch, ...lines.person, ...lines.event];
+    const all = [...lines.patch, ...lines.person, ...lines.event, ...lines.scene];
     if (!all.length) return null;
     return {
       block: "\n\n" + this.HEAD + "\n" + all.join("\n"),
