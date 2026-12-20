@@ -142,7 +142,10 @@ ZSC.scene = {
             ZSC.util.set("scenemsg:" + avatar.key, scene);
           }
           return "";
-        }).replace(/\s+$/, "");
+        })
+          // 답변이 아직 써지는 중이라 닫는 괄호가 안 온 표시도 미리 가린다. (다 써지면 위에서 읽는다)
+          .replace(/⟦[^⟧]*$/, "")
+          .replace(/\s+$/, "");
       }
     });
   },

@@ -24,7 +24,8 @@
     const slide = img.closest(".swiper-slide");
     const index = slide ? [...slide.parentNode.children].indexOf(slide) : 0;
     const bubble = img.parentElement.closest(".flex.flex-row") || img.parentElement;
-    const text = (bubble.querySelector(".chat") || bubble).textContent.trim().slice(0, 40);
+    // 답변 끝의 ⟦장면⟧ 표시는 읽은 뒤 지우므로, 지우기 전후에 key가 같도록 빼고 센다.
+    const text = (bubble.querySelector(".chat") || bubble).textContent.replace(/⟦[^⟧]*⟧?/g, "").trim().slice(0, 40);
     return [msg ? msg.id || msg.dataset.key : "", index, text].join("|");
   };
 
