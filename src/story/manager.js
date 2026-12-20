@@ -382,7 +382,14 @@ ZSC.story = {
     const n = this.activePatches(this.speakers()).length;
     const html = `Story Manager${n ? `<b>${n}</b>` : ""}`;
     if (this.fab.innerHTML !== html) this.fab.innerHTML = html;
-    if (this.panel) this.panel.style.bottom = innerHeight - r.top + 48 + "px";
+    if (this.panel) {
+      // 창이 낮으면 패널 윗부분이 대화방 머리글 밑으로 들어가므로, 대화 목록 윗선까지만 키운다.
+      const bottom = innerHeight - r.top + 48;
+      const log = document.querySelector('[role="log"]');
+      const top = Math.max(8, log ? log.getBoundingClientRect().top + 8 : 8);
+      this.panel.style.bottom = bottom + "px";
+      this.panel.style.maxHeight = Math.max(240, Math.min(640, innerHeight - bottom - top)) + "px";
+    }
   },
 
   toggle(force) {
