@@ -217,32 +217,35 @@ ZSC.story = {
   },
 
   // ---------- 미해결 사건 자동 해결 ----------
-  // 미해결 사건에 "해결 단어"를 적어 두면, 사건을 만든 뒤의 대화(내 메시지, 캐릭터 답변)에 그 단어가 나올 때 해결로 바꾼다.
-  // AI에게 판단을 맡기지 않아서 언제 바뀌는지 늘 같다.
+  // 사건을 만든 뒤의 대화(내 메시지, 캐릭터 답변)를 ZSC.resolve로 읽어서, 사건이 풀렸으면 해결로 바꾸고 근거 대사를 남긴다.
+  // AI에게 판단을 맡기지 않아서 언제 바뀌는지 늘 같다. 해결 단어를 적어 두면 그 단어가 나올 때도 바꾼다.
   lastIndex() {
     let max = -1;
     document.querySelectorAll('[role="log"] [data-index]').forEach((row) => { max = Math.max(max, Number(row.dataset.index) || 0); });
     return max;
   },
   watchResolved() {
-    const open = this.data.events.filter((ev) => ev.status === "open" && String(ev.done || "").trim());
+    const open = this.data.events.filter((ev) => ev.status === "open");
     if (!open.length) return;
     const rows = [...document.querySelectorAll('[role="log"] [data-index]')];
     let changed = false;
     open.forEach((ev) => {
-      const words = String(ev.done).split(",").map((w) => w.trim()).filter(Boolean);
-      const hit = rows.some((row) => {
-        if (Number(row.dataset.index) <= (ev.since ?? -1)) return false;
-        let text = row.textContent;
+      const info = ZSC.resolve.analyze(ev);
+      for (const row of rows) {
+        if (Number(row.dataset.index) <= (ev.since ?? -1)) continue;
+        const bubbles = [...row.querySelectorAll(".chat")];
+        let text = bubbles.length ? bubbles.map((b) => b.textContent).join("\n") : row.textContent;
         const at = text.indexOf(this.MARK);
         if (at >= 0) text = text.slice(0, at); // 내가 붙인 메모는 빼고 본다.
-        return words.some((w) => text.includes(w));
-      });
-      if (!hit) return;
-      ev.status = "done";
-      ev.auto = true;
-      if (!ev.keys) ev.keys = ev.title.split(/\s+/).filter((w) => w.length >= 2).join(", ");
-      changed = true;
+        const proof = ZSC.resolve.check(info, text);
+        if (!proof) continue;
+        ev.status = "done";
+        ev.auto = true;
+        ev.proof = proof.length > 80 ? proof.slice(0, 80) + "…" : proof;
+        if (!ev.keys) ev.keys = [...info.targets, ev.title.split(/\s+/)[0]].filter((w) => w && w.length >= 2).slice(0, 3).join(", ");
+        changed = true;
+        break;
+      }
     });
     if (changed) { this.save("events"); this.render(); }
   },
@@ -302,6 +305,7 @@ ZSC.story = {
       .zsm-dd-list button { border: 0; background: none; text-align: left; padding: 9px 12px; font: inherit; font-size: 14px; color: #e5e5e5; cursor: pointer; }
       .zsm-dd-list button:hover { background: #222224; }
       .zsm-dd-list button.on { color: color-mix(in srgb, var(--zsm-primary) 45%, #fff); font-weight: 600; }
+      .zsm-proof { margin: 0; font-size: 12px; color: #9a9aa2; }
       .zsm-card { border-radius: 12px; background: rgba(255,255,255,.04); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
       .zsm-card.on { background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--zsm-primary) 45%, transparent); }
       .zsm-card-top { display: flex; align-items: center; gap: 8px; }
@@ -516,7 +520,7 @@ ZSC.story = {
           <button class="zsm-chip ${f.status === "open" ? "on" : ""}" data-status="open">미해결 · 이 방향으로 이어 가기</button>
           <button class="zsm-chip ${f.status !== "open" ? "on" : ""}" data-status="done">해결 · 지난 일로 기억하기</button>
         </div>
-        ${f.status === "open" ? `<label class="zsm-label">해결 단어 (쉼표로 여러 개, 이 사건을 만든 뒤 대화에 이 단어가 나오면 해결로 바꿔요)</label>
+        ${f.status === "open" ? `<label class="zsm-label">해결 단어 (선택. 사건 내용으로 알아서 판단하고, 여기 적은 단어가 나와도 해결로 바꿔요)</label>
           <input class="zsm-input" data-field="done" value="${e(f.done || "")}" placeholder="예: 찾았, 찾아줬">` : `<label class="zsm-label">핵심 단어 (쉼표로 여러 개, 이 단어가 나오면 붙여요)</label>
           <input class="zsm-input" data-field="keys" value="${e(f.keys || "")}" placeholder="예: 옥상, 비밀, 편지">`}
         ${f.error ? `<div class="zsm-error">${e(f.error)}</div>` : ""}
@@ -529,6 +533,7 @@ ZSC.story = {
           <button class="zsm-status ${ev.status === "open" ? "open" : ""}" data-act="flip" data-i="${i}" title="눌러서 바꾸기">${ev.status === "open" ? "미해결" : ev.auto ? "해결 · 대화에서 풀림" : "해결"}</button>
           <span style="margin-left:auto"><button class="zsm-mini" data-act="edit-event" data-i="${i}">고치기</button><button class="zsm-mini" data-act="del-event" data-i="${i}">삭제</button></span></div>
         <p>${e(ev.text)}</p>
+        ${ev.status !== "open" && ev.proof ? `<p class="zsm-proof">풀린 대사 · ${e(ev.proof)}</p>` : ""}
         ${ev.status === "open" ? (ev.done ? `<span class="zsm-tag">해결 단어 ${String(ev.done).split(",").map((k) => "#" + e(k.trim())).join(" ")}</span>` : "") : ev.keys ? `<span class="zsm-tag">${String(ev.keys).split(",").map((k) => "#" + e(k.trim())).join(" ")}</span>` : ""}
       </div>`).join("") || `<div class="zsm-empty">미해결 사건은 이야기가 그쪽으로 흘러가게 매번 같이 보내고,<br>해결된 사건은 핵심 단어가 나올 때 기억으로 보내요.</div>`}
       <div class="zsm-row"><button class="zsm-btn" data-act="new-event">사건 추가</button></div>`;
@@ -665,6 +670,7 @@ ZSC.story = {
         const ev = this.data.events[d.i];
         ev.status = ev.status === "open" ? "done" : "open";
         ev.auto = false;
+        ev.proof = "";
         if (ev.status === "open") ev.since = this.lastIndex();
         if (ev.status === "done" && !ev.keys) ev.keys = ev.title.split(/\s+/).filter((w) => w.length >= 2).join(", ");
         await this.save("events"); break;

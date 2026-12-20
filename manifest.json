@@ -58,6 +58,7 @@
       "js": [
         "src/common.js",
         "src/story/patches.js",
+        "src/story/resolve.js",
         "src/story/manager.js"
       ]
     }
