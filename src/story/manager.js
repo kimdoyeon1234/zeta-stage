@@ -70,6 +70,12 @@ ZSC.story = {
 
   // ---------- 패치 ----------
   patches() { return ZSC.storyRules.DEFAULTS.concat(this.data.custom); },
+  // 기본 태그 + 사용자가 만든 태그
+  allTags() {
+    const tags = [...ZSC.storyRules.TAGS];
+    this.data.custom.forEach((p) => p.tags.forEach((t) => { if (!tags.includes(t)) tags.push(t); }));
+    return tags;
+  },
   patch(id) { return this.patches().find((p) => p.id === id); },
   // 지금 이 대화방에서 적용되는 패치
   activePatches(speakers) {
@@ -120,7 +126,7 @@ ZSC.story = {
     this.data.events.forEach((e) => {
       if (e.status === "open") {
         // 미해결 사건은 이야기가 이어 갈 방향이라 단어가 안 나와도 매번 붙인다.
-        lines.event.push(`· 아직 풀리지 않은 일 "${e.title}": ${e.text} (서두르지 말고 자연스럽게 이 방향으로 이어 가)`);
+        lines.event.push(`· 아직 풀리지 않은 일 "${e.title}": ${e.text} (서두르지 말고 자연스럽게 이 방향으로 이어 가. 이 일이 이야기 안에서 완전히 풀린 답변에만 맨 끝 줄에 ⟦해결: ${e.title}⟧ 이라고 적어)`);
       } else if (this.mentioned(String(e.keys || "").split(","), context)) {
         lines.event.push(`· 지난 사건 "${e.title}": ${e.text} (이미 해결된 일이야)`);
       }
@@ -157,8 +163,6 @@ ZSC.story = {
     const built = this.build(text);
     if (!built) return false;
     this.setValue(box, text + built.block);
-    built.ids.forEach((id) => { this.data.stats[id] = { ...(this.data.stats[id] || {}), used: ((this.data.stats[id] || {}).used || 0) + 1 }; });
-    this.save("stats");
     // React가 바뀐 값을 상태에 넣은 다음에 다시 누른다.
     setTimeout(() => {
       this.passing = true;
@@ -186,7 +190,6 @@ ZSC.story = {
       const full = chat.textContent;
       const at = full.indexOf(this.MARK);
       if (at < 0) return;
-      const extra = full.slice(at).replace(this.HEAD, "").trim();
       const walker = document.createTreeWalker(chat, NodeFilter.SHOW_TEXT);
       let seen = 0;
       let node;
@@ -200,35 +203,72 @@ ZSC.story = {
         seen += node.data.length;
       }
       chat.dataset.zsmFolded = "1";
-      const count = (re) => (extra.match(re) || []).length;
-      const parts = [["패치", count(/· 지시:/g)], ["인물", count(/· 인물 /g)], ["사건", count(/· (지난 사건|아직 풀리지)/g)]]
-        .filter(([, n]) => n).map(([label, n]) => `${label} ${n}`);
-      const badge = document.createElement("button");
-      badge.type = "button";
-      badge.className = "zsm-fold";
-      badge.textContent = "🩹 " + parts.join(" · ");
-      const detail = document.createElement("div");
-      detail.className = "zsm-fold-detail";
-      detail.hidden = true;
-      detail.textContent = extra;
-      badge.addEventListener("click", (e) => { e.stopPropagation(); detail.hidden = !detail.hidden; });
-      chat.after(badge, detail);
     });
   },
 
-  // ---------- 대화 프로필 크기·모양 ----------
-  applyView() {
+  // ---------- 미해결 사건 자동 해결 ----------
+  // 미해결 사건을 보낼 때 "풀리면 ⟦해결: 제목⟧을 적어"라고 같이 보낸다. 캐릭터 답변에 그 표시가 나오면 해결로 바꾸고 표시는 지운다.
+  RESOLVED: /⟦\s*해결\s*[:：]\s*([^⟧]+?)\s*⟧/g,
+  watchResolved() {
+    document.querySelectorAll('[role="log"] .chat').forEach((chat) => {
+      if (chat.closest(".ml-auto") || !chat.textContent.includes("⟦")) return;
+      const walker = document.createTreeWalker(chat, NodeFilter.SHOW_TEXT);
+      let node;
+      let changed = false;
+      while ((node = walker.nextNode())) {
+        if (!node.data.includes("⟦")) continue;
+        node.data = node.data.replace(this.RESOLVED, (m, title) => {
+          const ev = this.data.events.find((x) => x.status === "open" && x.title.trim() === title.trim());
+          if (ev) {
+            ev.status = "done";
+            ev.auto = true;
+            if (!ev.keys) ev.keys = ev.title.split(/\s+/).filter((w) => w.length >= 2).join(", ");
+            changed = true;
+          }
+          return "";
+        }).replace(/\s+$/, "");
+      }
+      if (changed) { this.save("events"); this.render(); }
+    });
+  },
+
+  // ---------- 대화 프로필 크기·모양, 내 인물 사진 ----------
+  // 모양과 크기는 CSS 한 장으로 건다. 새 대사가 흘러나오는 중에도 그려지는 순간부터 같은 모양이 된다.
+  viewCss() {
     const { size, shape } = this.data.view;
-    const root = document.documentElement;
-    root.style.setProperty("--zsm-av", size + "px");
-    root.style.setProperty("--zsm-av-h", (shape === "tall" ? Math.round(size * 4 / 3) : size) + "px");
-    root.style.setProperty("--zsm-av-r", shape === "circle" ? "999px" : Math.max(6, Math.round(size * 0.18)) + "px");
-    const changed = size !== 32 || shape !== "circle";
-    document.querySelectorAll('[role="log"] img[alt].size-8').forEach((img) => {
-      if (img.closest(".ml-auto")) return;
-      img.classList.toggle("zsm-av", changed);
-      // 크게 볼 때는 선명한 사진으로 바꾼다.
-      if (changed && size > 40 && /[?&]w=32\b/.test(img.src)) img.src = img.src.replace(/([?&])w=32\b/, "$1w=256");
+    if (size === 32 && shape === "circle") return "";
+    const h = shape === "tall" ? Math.round(size * 4 / 3) : size;
+    const r = shape === "circle" ? "999px" : Math.max(6, Math.round(size * 0.18)) + "px";
+    return `[role="log"] img.size-8[alt] { width: ${size}px !important; height: ${h}px !important; border-radius: ${r} !important; aspect-ratio: auto !important; object-fit: cover !important; }
+      [role="log"] button:has(> img.size-8[alt]) { width: auto !important; height: auto !important; border-radius: ${r} !important; }`;
+  },
+  applyView() {
+    if (!this.viewStyle) {
+      this.viewStyle = document.createElement("style");
+      document.head.appendChild(this.viewStyle);
+    }
+    const css = this.viewCss();
+    if (this.viewStyle.textContent !== css) this.viewStyle.textContent = css;
+    const want = Math.min(1024, Math.max(64, Math.ceil(this.data.view.size * 3 / 64) * 64));
+    const people = this.data.people.filter((c) => c.photo);
+    document.querySelectorAll('[role="log"] img.size-8[alt]').forEach((img) => {
+      // 내가 만든 인물이 대화에 나오면 그 인물 사진을 쓴다. (제타에서는 기본 사진으로 나오는 엑스트라)
+      const name = img.alt.trim();
+      const person = !img.closest(".ml-auto") && people.find((c) => c.name === name || String(c.nick || "").split(",").map((x) => x.trim()).includes(name));
+      if (person) {
+        if (img.dataset.zsmPhoto !== person.name) {
+          img.dataset.zsmPhoto = person.name;
+          img.removeAttribute("srcset");
+          img.src = person.photo;
+        }
+        return;
+      }
+      // 크게 볼 때는 화면에 맞는 선명한 사진을 불러온다. (제타 사진 주소는 w=32처럼 크기를 받는다)
+      const m = img.src.match(/([?&])w=(\d+)/);
+      if (m && Number(m[2]) < want) {
+        img.removeAttribute("srcset");
+        img.src = img.src.replace(/([?&])w=\d+/, "$1w=" + want).replace(/([?&])q=\d+/, "$1q=90");
+      }
     });
   },
 
@@ -259,9 +299,19 @@ ZSC.story = {
         color: #eee; padding: 8px 10px; font: inherit; outline: none; }
       .zsm-input:focus, .zsm-area:focus { border-color: var(--zsm-primary); }
       .zsm-area { min-height: 64px; resize: vertical; }
-      .zsm-select { width: auto; padding: 4px 8px; font-size: 12px; }
+      .zsm-dd { position: relative; min-width: 200px; }
+      .zsm-dd-btn { width: 100%; height: 40px; display: flex; align-items: center; padding: 0 36px 0 12px; border-radius: 8px; border: 1px solid #2c2c2e; background: #151516; color: #fff; font: inherit; font-size: 14px; cursor: pointer; text-align: left; position: relative; }
+      .zsm-dd-btn::after { content: ""; position: absolute; right: 14px; top: 50%; width: 7px; height: 7px; border-right: 1.6px solid #aaa; border-bottom: 1.6px solid #aaa; transform: translateY(-70%) rotate(45deg); transition: transform .15s; }
+      .zsm-dd-btn:hover { border-color: #3a3a3c; }
+      .zsm-dd.open .zsm-dd-btn { border-color: var(--zsm-primary); border-bottom-color: #2c2c2e; border-radius: 8px 8px 0 0; }
+      .zsm-dd.open .zsm-dd-btn::after { transform: translateY(-30%) rotate(-135deg); }
+      .zsm-dd-list { position: absolute; left: 0; right: 0; top: 100%; z-index: 5; padding: 4px 0; max-height: 240px; overflow: auto; display: flex; flex-direction: column;
+        background: #151516; border: 1px solid var(--zsm-primary); border-top: 0; border-radius: 0 0 8px 8px; box-shadow: 0 10px 24px rgba(0,0,0,.45); }
+      .zsm-dd-list button { border: 0; background: none; text-align: left; padding: 9px 12px; font: inherit; font-size: 14px; color: #e5e5e5; cursor: pointer; }
+      .zsm-dd-list button:hover { background: #222224; }
+      .zsm-dd-list button.on { color: color-mix(in srgb, var(--zsm-primary) 45%, #fff); font-weight: 600; }
       .zsm-card { border-radius: 12px; background: rgba(255,255,255,.04); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
-      .zsm-card.on { background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 1px var(--zsm-primary-soft); }
+      .zsm-card.on { background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--zsm-primary) 45%, transparent); }
       .zsm-card-top { display: flex; align-items: center; gap: 8px; }
       .zsm-card-top strong { font-size: 13px; }
       .zsm-card p { margin: 0; color: #a8a8b0; font-size: 12px; line-height: 1.5; }
@@ -270,7 +320,7 @@ ZSC.story = {
       .zsm-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 999px; background: #fff; transition: left .15s; }
       .zsm-switch.on { background: var(--zsm-primary); }
       .zsm-switch.on::after { left: 18px; }
-      .zsm-mini { border: 0; background: none; color: #9a9aa2; font: inherit; font-size: 12px; cursor: pointer; padding: 2px 4px; border-radius: 6px; }
+      .zsm-mini { white-space: nowrap; flex: none; border: 0; background: none; color: #9a9aa2; font: inherit; font-size: 12px; cursor: pointer; padding: 2px 4px; border-radius: 6px; }
       .zsm-mini:hover { color: #fff; background: rgba(255,255,255,.06); }
       .zsm-mini.liked { color: #ff8fb0; }
       .zsm-btn { border: 0; border-radius: 8px; padding: 0 12px; height: 32px; background: rgba(255,255,255,.08); color: #fff; font: inherit; font-size: 13px; cursor: pointer; }
@@ -284,20 +334,21 @@ ZSC.story = {
       .zsm-status.open { background: rgba(255,196,90,.16); color: #ffd48a; }
       .zsm-preview { white-space: pre-wrap; font-size: 12px; color: #b8b8c0; background: rgba(0,0,0,.25); border-radius: 10px; padding: 8px 10px; }
       .zsm-empty { color: #8a8a92; text-align: center; padding: 18px 0; font-size: 12px; }
-      .zsm-fold { display: inline-flex; align-self: flex-end; margin-top: 4px; border: 0; border-radius: 999px; padding: 2px 8px; background: rgba(255,255,255,.12); color: rgba(255,255,255,.75); font-size: 11px; cursor: pointer; }
-      .zsm-fold-detail { margin-top: 6px; white-space: pre-wrap; font-size: 11px; line-height: 1.5; color: rgba(255,255,255,.7); max-width: 100%; }
       .zsm-panel input[type=range] { accent-color: var(--zsm-primary); }
       .zsm-view-demo { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 12px; background: rgba(0,0,0,.25); }
-      .zsm-view-demo i { width: var(--zsm-av); height: var(--zsm-av-h); border-radius: var(--zsm-av-r); background: #555 center / cover; flex: none; }
-      [role="log"] img.zsm-av { width: var(--zsm-av) !important; height: var(--zsm-av-h) !important; border-radius: var(--zsm-av-r) !important; aspect-ratio: auto !important; }
-      [role="log"] button:has(> img.zsm-av), [role="log"] span:has(> img.zsm-av) { width: auto !important; height: auto !important; }`;
+      .zsm-view-demo i { background: #555 center / cover; flex: none; }
+`;
     document.head.appendChild(style);
-    const send = this.sendButton();
     const box = document.querySelector('[data-testid="composer-input-box"]');
     const pick = (el, fallback) => { const c = el && getComputedStyle(el).backgroundColor; return c && !/rgba\(0, 0, 0, 0\)|transparent/.test(c) ? c : fallback; };
-    const primary = pick(send, "#8b5cf6");
+    // 제타 주 색은 bg-primary-400 클래스에 있다. 전송 버튼은 비어 있을 때 회색이라 쓰지 않는다.
+    const probe = document.createElement("span");
+    probe.className = "bg-primary-400";
+    probe.style.cssText = "position:absolute;width:1px;height:1px;opacity:0;pointer-events:none";
+    document.body.appendChild(probe);
+    const primary = pick(probe, "#6728ff");
+    probe.remove();
     document.documentElement.style.setProperty("--zsm-primary", primary);
-    document.documentElement.style.setProperty("--zsm-primary-soft", primary.replace(/^rgb\((.*)\)$/, "rgba($1, .45)"));
     document.documentElement.style.setProperty("--zsm-bg", pick(box, "#232326").replace(/^rgba\((\d+), (\d+), (\d+), [\d.]+\)$/, "rgb($1, $2, $3)"));
   },
 
@@ -367,17 +418,18 @@ ZSC.story = {
     const conflicts = this.conflicts();
     const names = this.knownNames();
     const list = this.patches()
-      .filter((p) => !tag || (tag === "mine" ? p.custom : p.tags.includes(tag)))
+      .filter((p) => !tag || (tag === "mine" ? p.custom : tag === "none" ? !p.tags.length : p.tags.includes(tag)))
       .filter((p) => !query || (p.title + p.desc + p.tags.join(" ")).includes(query))
       .sort((a, b) => {
-        const s = (p) => (this.data.on[p.id] ? 1e6 : 0) + ((this.data.stats[p.id] || {}).liked ? 1e4 : 0) + ((this.data.stats[p.id] || {}).used || 0);
+        const s = (p) => (this.data.on[p.id] ? 1e6 : 0) + ((this.data.stats[p.id] || {}).liked ? 1e4 : 0);
         return s(b) - s(a);
       });
     return `
       <input class="zsm-input" data-field="query" placeholder="패치 찾기" value="${e(query)}">
       <div class="zsm-row">
         <button class="zsm-chip ${tag ? "" : "on"}" data-tag="">전체</button>
-        ${ZSC.storyRules.TAGS.map((t) => `<button class="zsm-chip ${tag === t ? "on" : ""}" data-tag="${e(t)}">${e(t)}</button>`).join("")}
+        ${this.allTags().map((t) => `<button class="zsm-chip ${tag === t ? "on" : ""}" data-tag="${e(t)}">${e(t)}</button>`).join("")}
+        ${this.patches().some((p) => !p.tags.length) ? `<button class="zsm-chip ${tag === "none" ? "on" : ""}" data-tag="none">기타</button>` : ""}
         <button class="zsm-chip ${tag === "mine" ? "on" : ""}" data-tag="mine">내 패치</button>
       </div>
       ${conflicts.map(([a, b]) => `<div class="zsm-alert">${e(this.josa(a, "과/와"))} ${e(b)}는 서로 반대예요. 하나만 켜 주세요.</div>`).join("")}
@@ -389,13 +441,8 @@ ZSC.story = {
             <button class="zsm-switch ${on ? "on" : ""}" data-act="toggle" data-id="${e(p.id)}" aria-label="켜기"></button></div>
           <p>${e(p.desc || "")}</p>
           <div class="zsm-row">
-            ${on ? `<select class="zsm-select" data-act="scope" data-id="${e(p.id)}">
-              <option value="all" ${on.scope === "all" ? "selected" : ""}>모든 대화방</option>
-              <option value="room" ${on.scope === "room" ? "selected" : ""}>이 대화방만</option>
-              ${names.map((n) => `<option value="char:${e(n)}" ${on.scope === "char" && on.char === n ? "selected" : ""}>${e(this.josa(n, "이/가"))} 나올 때만</option>`).join("")}
-            </select>` : ""}
+            ${on ? this.scopeDropdown(p.id, on, names) : ""}
             <button class="zsm-mini ${st.liked ? "liked" : ""}" data-act="like" data-id="${e(p.id)}">${st.liked ? "♥" : "♡"} 효과 있었어요</button>
-            ${st.used ? `<span class="zsm-tag">${st.used}번 적용</span>` : ""}
             ${p.custom ? `<button class="zsm-mini" data-act="share" data-id="${e(p.id)}">공유 코드 복사</button>
               <button class="zsm-mini" data-act="edit-patch" data-id="${e(p.id)}">고치기</button>
               <button class="zsm-mini" data-act="del-patch" data-id="${e(p.id)}">삭제</button>` : ""}
@@ -406,13 +453,28 @@ ZSC.story = {
       <div class="zsm-row"><button class="zsm-btn" data-act="new-patch">내 패치 만들기</button><button class="zsm-btn" data-act="import">공유 코드로 가져오기</button></div>`;
   },
 
+  // 적용 범위 드롭다운. 대화 장면 설정 화면의 드롭다운과 같은 모양 (버튼과 목록이 이어지고 끝이 둥글다)
+  scopeDropdown(id, on, names) {
+    const e = ZSC.util.escape;
+    const options = [["all", "모든 대화방"], ["room", "이 대화방만"], ...names.map((n) => ["char:" + n, this.josa(n, "이/가") + " 나올 때만"])];
+    const value = on.scope === "char" ? "char:" + on.char : on.scope;
+    const current = options.find(([v]) => v === value) || options[0];
+    const open = this.ui.dd === id;
+    return `<div class="zsm-dd ${open ? "open" : ""}">
+      <button class="zsm-dd-btn" data-act="dd" data-id="${e(id)}"><span>${e(current[1])}</span></button>
+      ${open ? `<div class="zsm-dd-list" role="listbox">${options.map(([v, label]) =>
+        `<button role="option" class="${v === value ? "on" : ""}" data-act="scope" data-id="${e(id)}" data-v="${e(v)}">${e(label)}</button>`).join("")}</div>` : ""}
+    </div>`;
+  },
+
   renderPatchForm() {
     const e = ZSC.util.escape;
     const f = this.ui.form;
     return `
       <label class="zsm-label">제목</label><input class="zsm-input" data-field="title" value="${e(f.title || "")}" placeholder="예: 존댓말 유지">
       <label class="zsm-label">효과 태그</label>
-      <div class="zsm-row">${ZSC.storyRules.TAGS.map((t) => `<button class="zsm-chip ${(f.tags || []).includes(t) ? "on" : ""}" data-form-tag="${e(t)}">${e(t)}</button>`).join("")}</div>
+      <div class="zsm-row">${[...new Set([...this.allTags(), ...(f.tags || [])])].map((t) => `<button class="zsm-chip ${(f.tags || []).includes(t) ? "on" : ""}" data-form-tag="${e(t)}">${e(t)}</button>`).join("")}</div>
+      <div class="zsm-row"><input class="zsm-input" data-field="newTag" value="${e(f.newTag || "")}" placeholder="새 태그 (예: 존댓말, 추리)" style="flex:1;width:auto"><button class="zsm-btn" data-act="add-tag">태그 추가</button></div>
       <label class="zsm-label">한 줄 설명</label><input class="zsm-input" data-field="desc" value="${e(f.desc || "")}" placeholder="어떤 효과가 있는지 적어 주세요">
       <label class="zsm-label">지시문 ({char}라고 쓰면 캐릭터 이름으로 바뀌어요)</label>
       <textarea class="zsm-area" data-field="text" placeholder="AI에게 붙일 문장">${e(f.text || "")}</textarea>
@@ -425,19 +487,19 @@ ZSC.story = {
     const f = this.ui.form;
     if (f && f.type === "person") {
       return `
+        <label class="zsm-label">사진 (선택, 대화에 이 인물이 나오면 프로필 사진으로 써요)</label>
+        <div class="zsm-row">${f.photo ? `<img class="zsm-photo" src="${e(f.photo)}" alt="">` : ""}<label class="zsm-btn" style="line-height:32px">내 기기에서 올리기<input type="file" accept="image/*" data-field="photo" hidden></label></div>
         <label class="zsm-label">이름</label><input class="zsm-input" data-field="name" value="${e(f.name || "")}">
         <label class="zsm-label">부르는 말 (쉼표로 여러 개)</label><input class="zsm-input" data-field="nick" value="${e(f.nick || "")}" placeholder="예: 서연이, 선배">
         <label class="zsm-label">설명</label><textarea class="zsm-area" data-field="desc" placeholder="외모, 성격, 나와의 관계">${e(f.desc || "")}</textarea>
-        <label class="zsm-label">사진 (선택)</label>
-        <div class="zsm-row">${f.photo ? `<img class="zsm-photo" src="${e(f.photo)}" alt="">` : ""}<label class="zsm-btn" style="line-height:32px">내 기기에서 올리기<input type="file" accept="image/*" data-field="photo" hidden></label></div>
         ${f.error ? `<div class="zsm-error">${e(f.error)}</div>` : ""}
         <div class="zsm-row"><button class="zsm-btn primary" data-act="save-person">저장</button><button class="zsm-btn" data-act="cancel">취소</button></div>`;
     }
     return `${this.data.people.map((c, i) => `
       <div class="zsm-card"><div class="zsm-card-top">
         ${c.photo ? `<img class="zsm-photo" src="${e(c.photo)}" alt="">` : ""}
-        <div style="min-width:0"><strong>${e(c.name)}</strong>${c.nick ? ` <span class="zsm-tag">${e(c.nick)}</span>` : ""}<p>${e(c.desc)}</p></div>
-        <div style="margin-left:auto;display:flex;flex-direction:column"><button class="zsm-mini" data-act="edit-person" data-i="${i}">고치기</button><button class="zsm-mini" data-act="del-person" data-i="${i}">삭제</button></div>
+        <div style="min-width:0;flex:1"><strong>${e(c.name)}</strong>${c.nick ? ` <span class="zsm-tag">${e(c.nick)}</span>` : ""}<p>${e(c.desc)}</p></div>
+        <div style="margin-left:auto;display:flex;flex:none;align-self:flex-start"><button class="zsm-mini" data-act="edit-person" data-i="${i}">고치기</button><button class="zsm-mini" data-act="del-person" data-i="${i}">삭제</button></div>
       </div></div>`).join("") || `<div class="zsm-empty">이야기에 내가 넣은 인물을 저장해 두면, 대화에 이름이 나올 때 설명을 같이 보내요.</div>`}
       <div class="zsm-row"><button class="zsm-btn" data-act="new-person">인물 추가</button></div>`;
   },
@@ -464,7 +526,7 @@ ZSC.story = {
     return `${sorted.map(({ ev, i }) => `
       <div class="zsm-card ${ev.status === "open" ? "on" : ""}">
         <div class="zsm-card-top"><strong>${e(ev.title)}</strong>
-          <button class="zsm-status ${ev.status === "open" ? "open" : ""}" data-act="flip" data-i="${i}" title="눌러서 바꾸기">${ev.status === "open" ? "미해결" : "해결"}</button>
+          <button class="zsm-status ${ev.status === "open" ? "open" : ""}" data-act="flip" data-i="${i}" title="눌러서 바꾸기">${ev.status === "open" ? "미해결" : ev.auto ? "해결 · 대화에서 풀림" : "해결"}</button>
           <span style="margin-left:auto"><button class="zsm-mini" data-act="edit-event" data-i="${i}">고치기</button><button class="zsm-mini" data-act="del-event" data-i="${i}">삭제</button></span></div>
         <p>${e(ev.text)}</p>
         ${ev.status === "open" ? "" : ev.keys ? `<span class="zsm-tag">${String(ev.keys).split(",").map((k) => "#" + e(k.trim())).join(" ")}</span>` : ""}
@@ -472,12 +534,19 @@ ZSC.story = {
       <div class="zsm-row"><button class="zsm-btn" data-act="new-event">사건 추가</button></div>`;
   },
 
+  demoStyle() {
+    const { size, shape } = this.data.view;
+    const h = shape === "tall" ? Math.round(size * 4 / 3) : size;
+    const r = shape === "circle" ? "999px" : Math.max(6, Math.round(size * 0.18)) + "px";
+    return `width:${size}px;height:${h}px;border-radius:${r};`;
+  },
+
   render_view() {
     const { size, shape } = this.data.view;
     const shapes = [["circle", "동그라미"], ["rounded", "둥근 네모"], ["tall", "세로 네모"]];
     const sample = (document.querySelector('[role="log"] img[alt].size-8:not(.ml-auto img)') || {}).src || "";
     return `
-      <div class="zsm-view-demo"><i style="background-image:url('${ZSC.util.escape(sample)}')"></i><span class="zsm-label">캐릭터 대사 옆 프로필 사진이 이렇게 보여요.</span></div>
+      <div class="zsm-view-demo"><i style="${this.demoStyle()}background-image:url('${ZSC.util.escape(sample)}')"></i><span class="zsm-label">캐릭터 대사 옆 프로필 사진이 이렇게 보여요.</span></div>
       <label class="zsm-label">모양</label>
       <div class="zsm-row">${shapes.map(([id, label]) => `<button class="zsm-chip ${shape === id ? "on" : ""}" data-shape="${id}">${label}</button>`).join("")}</div>
       <label class="zsm-label">크기 ${size}px</label>
@@ -496,6 +565,8 @@ ZSC.story = {
       this.save("view");
       const label = event.target.previousElementSibling;
       if (label) label.textContent = `크기 ${this.data.view.size}px`;
+      const demo = this.panel.querySelector(".zsm-view-demo i");
+      if (demo) demo.style.cssText = this.demoStyle() + `background-image:${demo.style.backgroundImage}`;
       return;
     }
     if (this.ui.form && field !== "photo") this.ui.form[field] = event.target.value;
@@ -508,12 +579,6 @@ ZSC.story = {
   },
   async onChange(event) {
     const t = event.target;
-    if (t.dataset.act === "scope") {
-      const v = t.value;
-      this.data.on[t.dataset.id] = v.startsWith("char:") ? { scope: "char", char: v.slice(5) } : { scope: v, room: this.room() };
-      await this.save("on");
-      this.render(); this.placeFab();
-    }
     if (t.dataset.field === "photo" && t.files[0]) {
       this.ui.form.photo = await this.shrink(t.files[0]);
       this.render();
@@ -545,7 +610,7 @@ ZSC.story = {
     const bytes = Uint8Array.from(atob(body), (c) => c.charCodeAt(0));
     const p = JSON.parse(new TextDecoder().decode(bytes));
     if (!p || !p.title || !p.text) throw new Error("bad");
-    return { title: String(p.title), tags: Array.isArray(p.tags) ? p.tags.filter((t) => ZSC.storyRules.TAGS.includes(t)) : [], desc: String(p.desc || ""), text: String(p.text) };
+    return { title: String(p.title), tags: Array.isArray(p.tags) ? p.tags.map((t) => String(t).trim().slice(0, 12)).filter(Boolean) : [], desc: String(p.desc || ""), text: String(p.text) };
   },
   addCustom(p, id) {
     const patch = { ...p, id: id || "my-" + Date.now().toString(36), custom: true };
@@ -556,7 +621,7 @@ ZSC.story = {
 
   async onClick(event) {
     const t = event.target.closest("button");
-    if (!t) return;
+    if (!t) { if (this.ui.dd) { this.ui.dd = null; this.render(); } return; }
     const d = t.dataset;
     const f = this.ui.form;
     if (d.tab) { this.ui.tab = d.tab; this.ui.form = null; }
@@ -564,7 +629,14 @@ ZSC.story = {
     if (d.formTag) f.tags = f.tags.includes(d.formTag) ? f.tags.filter((x) => x !== d.formTag) : [...f.tags, d.formTag];
     if (d.status) f.status = d.status;
     if (d.shape) { this.data.view.shape = d.shape; this.applyView(); await this.save("view"); }
+    if (d.act !== "dd") this.ui.dd = null;
     switch (d.act) {
+      case "dd": this.ui.dd = this.ui.dd === d.id ? null : d.id; break;
+      case "scope": {
+        const v = d.v;
+        this.data.on[d.id] = v.startsWith("char:") ? { scope: "char", char: v.slice(5) } : { scope: v, room: this.room() };
+        await this.save("on"); this.placeFab(); break;
+      }
       case "close": return this.toggle(false);
       case "preview": this.ui.preview = !this.ui.preview; break;
       case "cancel": this.ui.form = null; break;
@@ -584,6 +656,12 @@ ZSC.story = {
         this.data.custom = this.data.custom.filter((p) => p.id !== d.id);
         delete this.data.on[d.id];
         await this.save("custom"); await this.save("on"); break;
+      case "add-tag": {
+        const t = String(f.newTag || "").trim().replace(/^#/, "").slice(0, 12);
+        if (t && !f.tags.includes(t)) f.tags.push(t);
+        f.newTag = "";
+        break;
+      }
       case "new-patch": this.ui.form = { type: "patch", tags: [] }; break;
       case "edit-patch": { const p = this.patch(d.id); this.ui.form = { type: "patch", ...p, tags: [...p.tags], editId: p.id }; break; }
       case "save-patch": {
@@ -617,6 +695,8 @@ ZSC.story = {
       case "flip": {
         const ev = this.data.events[d.i];
         ev.status = ev.status === "open" ? "done" : "open";
+        ev.auto = false;
+        if (ev.status === "done" && !ev.keys) ev.keys = ev.title.split(/\s+/).filter((w) => w.length >= 2).join(", ");
         await this.save("events"); break;
       }
       case "from-last": f.text = this.lastLine(); break;
@@ -642,9 +722,16 @@ ZSC.story = {
     this.injectStyle();
     this.listenSend();
     chrome.storage.onChanged.addListener(() => this.load().then(() => { this.applyView(); this.placeFab(); }));
-    const tick = () => { this.foldBubbles(); this.applyView(); this.placeFab(); };
+    const tick = () => { this.foldBubbles(); this.watchResolved(); this.applyView(); this.placeFab(); };
+    // 답변이 흘러나오는 동안에도 멈추지 않게, 미루기 대신 최대 0.1초에 한 번씩 돌린다.
     let timer = null;
-    new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(tick, 120); })
+    let last = 0;
+    const schedule = () => {
+      if (timer) return;
+      const wait = Math.max(0, 100 - (Date.now() - last));
+      timer = setTimeout(() => { timer = null; last = Date.now(); tick(); }, wait);
+    };
+    new MutationObserver(schedule)
       .observe(document.body, { childList: true, subtree: true, characterData: true });
     addEventListener("resize", () => this.placeFab());
     // 입력창 높이가 바뀌면 버튼도 따라 올라간다.
