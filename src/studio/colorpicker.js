@@ -24,6 +24,8 @@ ZSC.colorPicker = {
 
   close() {
     if (this.el) { this.el.remove(); this.el = null; }
+    this.key = null;
+    document.querySelectorAll(".zsc-st-pick.zsc-st-on").forEach((b) => b.classList.remove("zsc-st-on"));
     document.removeEventListener("pointerdown", this.outside, true);
     document.removeEventListener("keydown", this.esc, true);
     window.removeEventListener("blur", this.blur);
