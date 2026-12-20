@@ -5,8 +5,9 @@
 > 채팅만으로는 부족했던 순간을 위한 제타 확장 프로그램입니다.
 > 작가는 소개글을 **보고 싶어지는 첫 화면**으로, 사용자는 대화를 **원하는 방향으로** 이어 갈 수 있습니다.
 
-<!-- 시연 GIF (실제 제타 화면) -->
-<!-- ![demo](docs/images/demo.gif) -->
+| Creator Studio | Story Manager |
+|---|---|
+| <img src="docs/images/gif/zeta-stage-demo.gif" width="400" alt="Creator Studio 시연"> | <img src="docs/images/gif/story-manager-demo.gif" width="300" alt="Story Manager 시연"> |
 
 ▶ **시연 영상**: (유튜브 링크) · 📄 **개발 과정 설명서**: (PDF)
 
@@ -19,8 +20,6 @@
 | 해결 | 블록과 디자인 템플릿으로 소개글을 꾸미고, 제타 화면 그대로 미리 본 뒤 한 번에 넣습니다. | 자주 쓰는 지시를 패치로 켜 두고, 내가 만든 인물을 카드로 등록하면 메시지를 보낼 때 함께 전달됩니다. |
 | 어디서 | 플롯 편집 화면 → Creator Studio | 대화방 입력창 위 Story Manager 버튼 |
 | API 키 | 필요 없음 (AI로 새 디자인만 선택) | 필요 없음 |
-
-<!-- 기능별 스크린샷 (실제 제타 화면) 2장 -->
 
 ## 설치 방법 (1분)
 
@@ -38,12 +37,55 @@
 3. 템플릿을 고르고 블록에 내용을 채운 뒤 **소개글에 넣기**를 누릅니다.
 4. 플롯 소개 페이지에서 디자인이 적용된 소개글을 확인합니다. 확장 프로그램이 없는 사용자에게는 원래 소개글이 그대로 보입니다.
 
+<details>
+<summary>단계별 화면 보기</summary>
+
+**템플릿 고르기와 색 바꾸기**
+
+<img src="docs/images/gif/1-studio-templates.gif" width="640" alt="템플릿과 색">
+
+**디자인 둘러보기**
+
+<img src="docs/images/gif/2-studio-designs.gif" width="640" alt="디자인 목록">
+
+**블록 채우기와 사진 넣기, 프롬프트 캐릭터 불러오기**
+
+<img src="docs/images/gif/3-studio-blocks-photo.gif" width="640" alt="블록 입력">
+
+**블록 옮기기와 지우기**
+
+<img src="docs/images/gif/5-block-move-delete.gif" width="640" alt="블록 편집">
+
+**소개글에 넣고 결과 확인하기**
+
+<img src="docs/images/gif/4-insert-result.gif" width="640" alt="소개글 결과">
+
+</details>
+
 ### Story Manager (사용자용)
 1. 제타 대화방에 들어갑니다.
 2. 입력창 위 **Story Manager** 버튼을 누릅니다.
 3. **패치 마켓**에서 원하는 패치를 켜고 적용 범위(모든 대화방 / 이 대화방 / 특정 캐릭터)를 고릅니다.
-4. **내 인물** 탭에서 이야기에 넣을 인물(사진, 이름, 설명)을 등록합니다.
-5. 평소처럼 메시지를 보내면 켜 둔 내용이 함께 전달되고, 내 말풍선에는 내가 쓴 말만 보입니다.
+4. 원하는 패치가 없으면 **내 패치 만들기**로 직접 만들고, **마켓에 올리기**나 **공유 코드 복사**로 나눌 수 있습니다.
+5. **내 인물** 탭에서 이야기에 넣을 인물(사진, 이름, 설명)을 등록합니다.
+6. 평소처럼 메시지를 보내면 켜 둔 내용이 함께 전달되고, 내 말풍선에는 내가 쓴 말만 보입니다. 함께 전달되는 글은 아래 **미리 보기**에서 확인할 수 있습니다.
+
+<details>
+<summary>단계별 화면 보기</summary>
+
+**패치 찾기, 내 패치 만들기, 적용 범위 고르기**
+
+<img src="docs/images/gif/story-1-patch-market.gif" width="420" alt="패치 마켓">
+
+**내 인물 등록과 미리 보기**
+
+<img src="docs/images/gif/story-2-people.gif" width="420" alt="내 인물">
+
+**대화 보내기**
+
+<img src="docs/images/gif/story-3-chat.gif" width="420" alt="대화">
+
+</details>
 
 ## AI 기능 (선택)
 
