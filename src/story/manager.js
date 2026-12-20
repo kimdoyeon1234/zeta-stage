@@ -142,14 +142,12 @@ ZSC.story = {
       }
     });
     // 길이가 넘치면 사건, 인물, 패치 순으로 뒤에서부터 덜어 낸다.
-    const max = ZSC.storyRules.MAX_LENGTH - userText.length - this.HEAD.length - this.RESOLVE_RULE.length - 6;
+    const max = ZSC.storyRules.MAX_LENGTH - userText.length - this.HEAD.length - 4;
     const order = ["event", "person", "patch"];
     const size = () => order.reduce((n, k) => n + lines[k].join("\n").length + 1, 0);
     let cut = 0;
     for (const k of order) while (lines[k].length && size() > max) { lines[k].pop(); cut++; }
     const all = [...lines.patch, ...lines.person, ...lines.event];
-    // 해결 표시 규칙은 길이 때문에 덜어 내지 않도록 맨 끝에 따로 붙인다.
-    if (lines.event.some((l) => l.startsWith("· 아직"))) all.push(this.RESOLVE_RULE);
     if (!all.length) return null;
     return {
       block: "\n\n" + this.HEAD + "\n" + all.join("\n"),
@@ -219,42 +217,34 @@ ZSC.story = {
   },
 
   // ---------- 미해결 사건 자동 해결 ----------
-  // 미해결 사건을 보낼 때 "풀리면 ⟦해결: 제목⟧을 적어"라고 같이 보낸다. 캐릭터 답변에 그 표시가 나오면 해결로 바꾸고 표시는 지운다.
-  RESOLVE_RULE: "· 규칙: 위의 아직 풀리지 않은 일이 내 메시지나 이번 답변으로 풀렸다면, 답변의 맨 마지막 줄에 ⟦해결: 그 일의 제목⟧ 을 반드시 한 줄로 적어. 이 표시는 화면에서 자동으로 지워지니 메모를 드러내는 게 아니야. 풀리지 않았으면 적지 마.",
-  // 모델이 괄호를 조금 다르게 적어도 잡는다. ⟦해결: 제목⟧, [해결: 제목], 【해결: 제목】
-  RESOLVED: /[⟦\[【［]\s*해결\s*[:：]\s*([^⟧\]】］\n]+?)\s*[⟧\]】］]/g,
-  norm(t) {
-    return String(t).replace(/[\s"'“”‘’「」『』]/g, "");
-  },
-  findOpen(title) {
-    const t = this.norm(title);
-    if (!t) return null;
-    const open = this.data.events.filter((x) => x.status === "open");
-    return open.find((x) => this.norm(x.title) === t) || open.find((x) => { const n = this.norm(x.title); return n && (n.includes(t) || t.includes(n)); });
+  // 미해결 사건에 "해결 단어"를 적어 두면, 사건을 만든 뒤의 대화(내 메시지, 캐릭터 답변)에 그 단어가 나올 때 해결로 바꾼다.
+  // AI에게 판단을 맡기지 않아서 언제 바뀌는지 늘 같다.
+  lastIndex() {
+    let max = -1;
+    document.querySelectorAll('[role="log"] [data-index]').forEach((row) => { max = Math.max(max, Number(row.dataset.index) || 0); });
+    return max;
   },
   watchResolved() {
-    document.querySelectorAll('[role="log"] .chat').forEach((chat) => {
-      if (chat.closest(".ml-auto") || !/해결\s*[:：]/.test(chat.textContent)) return;
-      let changed = false;
-      // 1) 말풍선 전체 글에서 표시를 찾아 사건을 해결로 바꾼다. (굵게 처리 등으로 글이 쪼개져 있어도 잡히게)
-      for (const m of chat.textContent.matchAll(this.RESOLVED)) {
-        const ev = this.findOpen(m[1]);
-        if (!ev) continue;
-        ev.status = "done";
-        ev.auto = true;
-        if (!ev.keys) ev.keys = ev.title.split(/\s+/).filter((w) => w.length >= 2).join(", ");
-        changed = true;
-      }
-      // 2) 화면에서는 표시를 지운다.
-      const walker = document.createTreeWalker(chat, NodeFilter.SHOW_TEXT);
-      let node;
-      while ((node = walker.nextNode())) {
-        if (!/해결\s*[:：]/.test(node.data)) continue;
-        const next = node.data.replace(this.RESOLVED, "").replace(/\s+$/, "");
-        if (next !== node.data) node.data = next;
-      }
-      if (changed) { this.save("events"); this.render(); }
+    const open = this.data.events.filter((ev) => ev.status === "open" && String(ev.done || "").trim());
+    if (!open.length) return;
+    const rows = [...document.querySelectorAll('[role="log"] [data-index]')];
+    let changed = false;
+    open.forEach((ev) => {
+      const words = String(ev.done).split(",").map((w) => w.trim()).filter(Boolean);
+      const hit = rows.some((row) => {
+        if (Number(row.dataset.index) <= (ev.since ?? -1)) return false;
+        let text = row.textContent;
+        const at = text.indexOf(this.MARK);
+        if (at >= 0) text = text.slice(0, at); // 내가 붙인 메모는 빼고 본다.
+        return words.some((w) => text.includes(w));
+      });
+      if (!hit) return;
+      ev.status = "done";
+      ev.auto = true;
+      if (!ev.keys) ev.keys = ev.title.split(/\s+/).filter((w) => w.length >= 2).join(", ");
+      changed = true;
     });
+    if (changed) { this.save("events"); this.render(); }
   },
 
   // ---------- 내 인물 사진 ----------
@@ -526,7 +516,8 @@ ZSC.story = {
           <button class="zsm-chip ${f.status === "open" ? "on" : ""}" data-status="open">미해결 · 이 방향으로 이어 가기</button>
           <button class="zsm-chip ${f.status !== "open" ? "on" : ""}" data-status="done">해결 · 지난 일로 기억하기</button>
         </div>
-        ${f.status === "open" ? "" : `<label class="zsm-label">핵심 단어 (쉼표로 여러 개, 이 단어가 나오면 붙여요)</label>
+        ${f.status === "open" ? `<label class="zsm-label">해결 단어 (쉼표로 여러 개, 이 사건을 만든 뒤 대화에 이 단어가 나오면 해결로 바꿔요)</label>
+          <input class="zsm-input" data-field="done" value="${e(f.done || "")}" placeholder="예: 찾았, 찾아줬">` : `<label class="zsm-label">핵심 단어 (쉼표로 여러 개, 이 단어가 나오면 붙여요)</label>
           <input class="zsm-input" data-field="keys" value="${e(f.keys || "")}" placeholder="예: 옥상, 비밀, 편지">`}
         ${f.error ? `<div class="zsm-error">${e(f.error)}</div>` : ""}
         <div class="zsm-row"><button class="zsm-btn primary" data-act="save-event">저장</button><button class="zsm-btn" data-act="cancel">취소</button></div>`;
@@ -538,7 +529,7 @@ ZSC.story = {
           <button class="zsm-status ${ev.status === "open" ? "open" : ""}" data-act="flip" data-i="${i}" title="눌러서 바꾸기">${ev.status === "open" ? "미해결" : ev.auto ? "해결 · 대화에서 풀림" : "해결"}</button>
           <span style="margin-left:auto"><button class="zsm-mini" data-act="edit-event" data-i="${i}">고치기</button><button class="zsm-mini" data-act="del-event" data-i="${i}">삭제</button></span></div>
         <p>${e(ev.text)}</p>
-        ${ev.status === "open" ? "" : ev.keys ? `<span class="zsm-tag">${String(ev.keys).split(",").map((k) => "#" + e(k.trim())).join(" ")}</span>` : ""}
+        ${ev.status === "open" ? (ev.done ? `<span class="zsm-tag">해결 단어 ${String(ev.done).split(",").map((k) => "#" + e(k.trim())).join(" ")}</span>` : "") : ev.keys ? `<span class="zsm-tag">${String(ev.keys).split(",").map((k) => "#" + e(k.trim())).join(" ")}</span>` : ""}
       </div>`).join("") || `<div class="zsm-empty">미해결 사건은 이야기가 그쪽으로 흘러가게 매번 같이 보내고,<br>해결된 사건은 핵심 단어가 나올 때 기억으로 보내요.</div>`}
       <div class="zsm-row"><button class="zsm-btn" data-act="new-event">사건 추가</button></div>`;
   },
@@ -674,6 +665,7 @@ ZSC.story = {
         const ev = this.data.events[d.i];
         ev.status = ev.status === "open" ? "done" : "open";
         ev.auto = false;
+        if (ev.status === "open") ev.since = this.lastIndex();
         if (ev.status === "done" && !ev.keys) ev.keys = ev.title.split(/\s+/).filter((w) => w.length >= 2).join(", ");
         await this.save("events"); break;
       }
@@ -681,7 +673,9 @@ ZSC.story = {
       case "save-event": {
         if (!f.title || !f.title.trim() || !f.text || !f.text.trim()) { f.error = "사건 이름과 내용을 적어 주세요."; break; }
         if (f.status !== "open" && !(f.keys || "").trim()) { f.error = "해결된 사건은 언제 떠올릴지 핵심 단어를 적어 주세요."; break; }
-        const ev = { title: f.title.trim(), text: f.text.trim(), status: f.status === "open" ? "open" : "done", keys: (f.keys || "").trim() };
+        const ev = { title: f.title.trim(), text: f.text.trim(), status: f.status === "open" ? "open" : "done", keys: (f.keys || "").trim(), done: (f.done || "").trim() };
+        // 해결 단어는 지금 이후의 대화에서만 찾는다. (사건을 만든 메시지에 단어가 이미 있어도 바로 풀리지 않게)
+        if (ev.status === "open") ev.since = this.lastIndex();
         if (f.editIndex >= 0) this.data.events[f.editIndex] = ev; else this.data.events.push(ev);
         await this.save("events"); this.ui.form = null; break;
       }
