@@ -179,9 +179,11 @@ ZSC.story = {
   },
 
   // ---------- 내 말풍선 접기 ----------
+  // 보낼 때 붙인 메모는 제타에 그대로 저장돼서 내 말풍선에도 보인다. 화면에서만 표시 뒤쪽을 전부 숨긴다.
+  // 메모는 여러 문단으로 나뉘어 그려지므로, 표시가 든 글자부터 말풍선 끝까지 문서 순서대로 모두 가린다.
+  // React가 그리는 노드라 지우지 않고 숨기기만 하고, 다시 그려지면 또 숨긴다.
   foldBubbles() {
     document.querySelectorAll('[role="log"] .ml-auto .chat').forEach((chat) => {
-      if (chat.dataset.zsmFolded) return;
       const full = chat.textContent;
       const at = full.indexOf(this.MARK);
       if (at < 0) return;
@@ -189,15 +191,28 @@ ZSC.story = {
       let seen = 0;
       let node;
       while ((node = walker.nextNode())) {
-        if (seen + node.data.length > at) {
-          node.data = node.data.slice(0, at - seen).replace(/\s+$/, "");
-          let next = node.nextSibling;
-          while (next) { const n = next.nextSibling; next.remove(); next = n; }
-          break;
-        }
+        if (seen + node.data.length > at) break;
         seen += node.data.length;
       }
-      chat.dataset.zsmFolded = "1";
+      if (!node) return;
+      node.data = node.data.slice(0, at - seen).replace(/\s+$/, "");
+      const hide = (n) => {
+        if (n.nodeType === Node.TEXT_NODE) n.data = "";
+        else if (n.nodeType === Node.ELEMENT_NODE) n.style.display = "none";
+      };
+      for (let cur = node; cur && cur !== chat; cur = cur.parentNode) {
+        for (let next = cur.nextSibling; next; next = next.nextSibling) hide(next);
+      }
+      // 메모 앞의 빈 줄(줄바꿈, 빈 문단)도 가린다.
+      for (let cur = node; cur && cur !== chat; cur = cur.parentNode) {
+        if (cur.nodeType === Node.TEXT_NODE ? cur.data.trim() : cur.textContent.trim()) break;
+        for (let prev = cur.previousSibling; prev; prev = prev.previousSibling) {
+          if (prev.nodeType === Node.ELEMENT_NODE && prev.tagName !== "BR" && prev.textContent.trim()) break;
+          if (prev.nodeType === Node.TEXT_NODE && prev.data.trim()) { prev.data = prev.data.replace(/\s+$/, ""); break; }
+          hide(prev);
+        }
+        if (cur.nodeType === Node.ELEMENT_NODE) cur.style.display = "none";
+      }
     });
   },
 
@@ -233,13 +248,15 @@ ZSC.story = {
       .zsm-tabs { display: flex; gap: 4px; padding: 10px 12px 0; border-bottom: 1px solid rgba(255,255,255,.08); }
       .zsm-tab { border: 0; background: none; color: #9a9aa2; padding: 8px 10px; cursor: pointer; font: inherit; border-bottom: 2px solid transparent; }
       .zsm-tab.on { color: #fff; border-color: var(--zsm-primary); }
-      .zsm-body { overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+      .zsm-body { overflow: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+      .zsm-plist { display: flex; flex-direction: column; gap: 10px; }
+      .zsm-plist > .zsm-row { margin-bottom: 2px; }
       .zsm-foot { padding: 10px 14px; border-top: 1px solid rgba(255,255,255,.08); display: flex; align-items: center; gap: 8px; color: #9a9aa2; font-size: 12px; }
       .zsm-foot .warn { color: #ffb4a8; }
       .zsm-x { border: 0; background: none; color: #9a9aa2; font-size: 18px; cursor: pointer; width: 32px; height: 32px; border-radius: 999px; }
       .zsm-x:hover { background: rgba(255,255,255,.08); color: #fff; }
-      .zsm-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-      .zsm-chip { border: 0; border-radius: 999px; padding: 5px 10px; background: rgba(255,255,255,.06); color: #c8c8ce; cursor: pointer; font: inherit; font-size: 12px; }
+      .zsm-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+      .zsm-chip { border: 0; border-radius: 999px; padding: 6px 12px; background: rgba(255,255,255,.06); color: #c8c8ce; cursor: pointer; font: inherit; font-size: 12px; }
       .zsm-chip.on { background: var(--zsm-primary); color: #fff; }
       .zsm-input, .zsm-area, .zsm-select { width: 100%; box-sizing: border-box; border: 1px solid rgba(255,255,255,.08); border-radius: 10px; background: rgba(255,255,255,.04);
         color: #eee; padding: 8px 10px; font: inherit; outline: none; }
@@ -256,12 +273,14 @@ ZSC.story = {
       .zsm-dd-list button { border: 0; background: none; text-align: left; padding: 9px 12px; font: inherit; font-size: 14px; color: #e5e5e5; cursor: pointer; }
       .zsm-dd-list button:hover { background: #222224; }
       .zsm-dd-list button.on { color: color-mix(in srgb, var(--zsm-primary) 45%, #fff); font-weight: 600; }
-      .zsm-card { border-radius: 12px; background: rgba(255,255,255,.04); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+      .zsm-card { border-radius: 12px; background: rgba(255,255,255,.04); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
       .zsm-card.on { background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--zsm-primary) 45%, transparent); }
       .zsm-card-top { display: flex; align-items: center; gap: 8px; }
       .zsm-card-top strong { font-size: 13px; }
       .zsm-card p { margin: 0; color: #a8a8b0; font-size: 12px; line-height: 1.5; }
       .zsm-tag { font-size: 11px; color: #a8a8b0; }
+      .zsm-pub { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; color: #fff; background: color-mix(in srgb, var(--zsm-primary) 70%, transparent); }
+      .zsm-mini.pub { color: color-mix(in srgb, var(--zsm-primary) 45%, #fff); font-weight: 600; }
       .zsm-switch { margin-left: auto; position: relative; width: 36px; height: 20px; border-radius: 999px; border: 0; background: #4a4a50; cursor: pointer; flex: none; }
       .zsm-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 999px; background: #fff; transition: left .15s; }
       .zsm-switch.on { background: var(--zsm-primary); }
@@ -275,7 +294,11 @@ ZSC.story = {
       .zsm-error { color: #ff9a8a; font-size: 12px; }
       .zsm-label { color: #9a9aa2; font-size: 12px; }
       .zsm-photo { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; flex: none; background: #333; }
-      .zsm-preview { white-space: pre-wrap; font-size: 12px; color: #b8b8c0; background: rgba(0,0,0,.25); border-radius: 10px; padding: 8px 10px; }
+      .zsm-preview { white-space: pre-wrap; font-size: 12px; line-height: 1.6; color: #b8b8c0; background: rgba(0,0,0,.25); border-radius: 10px; padding: 10px 12px; overflow: auto; box-sizing: border-box; }
+      .zsm-pwrap { flex: none; padding: 0 14px 14px; }
+      .zsm-grip { height: 14px; cursor: ns-resize; display: flex; align-items: center; justify-content: center; touch-action: none; }
+      .zsm-grip::before { content: ""; width: 36px; height: 4px; border-radius: 999px; background: rgba(255,255,255,.18); }
+      .zsm-grip:hover::before { background: rgba(255,255,255,.35); }
       .zsm-empty { color: #8a8a92; text-align: center; padding: 18px 0; font-size: 12px; }
       .zsm-panel input[type=range] { accent-color: var(--zsm-primary); }
 `;
@@ -319,7 +342,7 @@ ZSC.story = {
       const px = (name) => parseFloat(css.getPropertyValue(name)) || 0;
       const top = px("--safe-area-inset-top") + px("--header-below-safe-area") + 8;
       this.panel.style.bottom = bottom + "px";
-      this.panel.style.maxHeight = Math.max(240, Math.min(640, innerHeight - bottom - top)) + "px";
+      this.panel.style.maxHeight = Math.max(240, Math.min(this.ui.preview ? 2000 : 640, innerHeight - bottom - top)) + "px";
     }
   },
 
@@ -331,6 +354,23 @@ ZSC.story = {
     document.body.appendChild(this.panel);
     this.panel.addEventListener("click", (e) => this.onClick(e));
     this.panel.addEventListener("input", (e) => this.onInput(e));
+    // 미리 보기 위쪽 손잡이를 위로 끌면 미리 보기가 커진다. 패널은 아래가 고정이라 위로 늘어난다.
+    this.panel.addEventListener("pointerdown", (event) => {
+      const grip = event.target.closest(".zsm-grip");
+      if (!grip) return;
+      const box = this.panel.querySelector(".zsm-preview");
+      const startY = event.clientY, startH = box.offsetHeight;
+      const max = () => Math.max(120, parseFloat(this.panel.style.maxHeight || innerHeight) - 140);
+      grip.setPointerCapture(event.pointerId);
+      const move = (e) => {
+        const h = Math.round(Math.min(max(), Math.max(80, startH + startY - e.clientY)));
+        box.style.height = h + "px";
+        this.ui.previewH = h;
+      };
+      const up = () => { grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", up); grip.removeEventListener("pointercancel", up); };
+      grip.addEventListener("pointermove", move); grip.addEventListener("pointerup", up); grip.addEventListener("pointercancel", up);
+      event.preventDefault();
+    });
     this.panel.addEventListener("change", (e) => this.onChange(e));
     this.render();
     this.placeFab();
@@ -352,7 +392,7 @@ ZSC.story = {
         <span class="${warn ? "warn" : ""}">보낼 때 붙는 글 ${length.toLocaleString()}자${warn ? " · 길어서 답변이 짧아질 수 있어요" : ""}${built && built.cut ? ` · ${built.cut}개는 길이 때문에 빠져요` : ""}</span>
         <button class="zsm-mini" data-act="preview" style="margin-left:auto">${this.ui.preview ? "미리 보기 닫기" : "미리 보기"}</button>
       </div>
-      ${this.ui.preview ? `<div class="zsm-body" style="padding-top:0"><div class="zsm-preview">${built ? e(built.block.replace(this.HEAD, "").trim()) : "지금은 붙는 글이 없어요."}</div></div>` : ""}`;
+      ${this.ui.preview ? `<div class="zsm-pwrap"><div class="zsm-grip" title="위로 끌어서 크게 보기"></div><div class="zsm-preview" style="height:${this.ui.previewH || 160}px">${built ? e(built.block.replace(this.HEAD, "").trim()) : "지금은 붙는 글이 없어요."}</div></div>` : ""}`;
   },
 
   render_patch() {
@@ -376,6 +416,7 @@ ZSC.story = {
       });
     return `
       <input class="zsm-input" data-field="query" placeholder="패치 찾기" value="${e(query)}">
+      <div class="zsm-plist">
       <div class="zsm-row">
         <button class="zsm-chip ${tag ? "" : "on"}" data-tag="">전체</button>
         ${this.allTags().map((t) => `<button class="zsm-chip ${tag === t ? "on" : ""}" data-tag="${e(t)}">${e(t)}</button>`).join("")}
@@ -386,18 +427,20 @@ ZSC.story = {
       ${list.map((p) => {
         const on = this.data.on[p.id];
         return `<div class="zsm-card ${on ? "on" : ""}">
-          <div class="zsm-card-top"><strong>${e(p.title)}</strong><span class="zsm-tag">${p.tags.map((t) => "#" + e(t)).join(" ")}</span>
+          <div class="zsm-card-top"><strong>${e(p.title)}</strong>${p.published ? `<span class="zsm-pub">마켓 공개</span>` : ""}<span class="zsm-tag">${p.tags.map((t) => "#" + e(t)).join(" ")}</span>
             <button class="zsm-switch ${on ? "on" : ""}" data-act="toggle" data-id="${e(p.id)}" aria-label="켜기"></button></div>
           <p>${e(p.desc || "")}</p>
           <div class="zsm-row">
             ${on ? this.scopeDropdown(p.id, on, names) : ""}
-            ${p.custom ? `<button class="zsm-mini" data-act="share" data-id="${e(p.id)}">공유 코드 복사</button>
+            ${p.custom ? `<button class="zsm-mini ${p.published ? "" : "pub"}" data-act="publish" data-id="${e(p.id)}">${p.published ? "마켓에서 내리기" : "마켓에 올리기"}</button>
+              <button class="zsm-mini" data-act="share" data-id="${e(p.id)}">공유 코드 복사</button>
               <button class="zsm-mini" data-act="edit-patch" data-id="${e(p.id)}">고치기</button>
               <button class="zsm-mini" data-act="del-patch" data-id="${e(p.id)}">삭제</button>` : ""}
           </div>
           ${this.ui.copied === p.id ? `<div class="zsm-tag">복사했어요. 다른 사람이 "공유 코드로 가져오기"에 붙여 넣으면 돼요.</div>` : ""}
         </div>`;
       }).join("") || `<div class="zsm-empty">맞는 패치가 없어요.</div>`}
+      </div>
       <div class="zsm-row"><button class="zsm-btn" data-act="new-patch">내 패치 만들기</button><button class="zsm-btn" data-act="import">공유 코드로 가져오기</button></div>`;
   },
 
@@ -455,14 +498,17 @@ ZSC.story = {
   onInput(event) {
     const field = event.target.dataset.field;
     if (!field) return;
-    if (field === "query") { this.ui.query = event.target.value; this.renderKeepFocus(event.target); return; }
+    if (field === "query") { this.ui.query = event.target.value; this.renderList(); return; }
     if (this.ui.form && field !== "photo") this.ui.form[field] = event.target.value;
   },
-  renderKeepFocus(el) {
-    const pos = el.selectionStart;
-    this.render();
-    const again = this.panel.querySelector(`[data-field="${el.dataset.field}"]`);
-    if (again) { again.focus(); again.setSelectionRange(pos, pos); }
+  // 검색창은 다시 그리지 않고 목록만 바꾼다. 입력창을 새로 만들면 한글 조합이 끊겨 ㄷㅏㄴ처럼 풀어져 써진다.
+  renderList() {
+    const list = this.panel.querySelector(".zsm-plist");
+    if (!list) return this.render();
+    const box = document.createElement("div");
+    box.innerHTML = this.render_patch();
+    const next = box.querySelector(".zsm-plist");
+    if (next) list.innerHTML = next.innerHTML;
   },
   async onChange(event) {
     const t = event.target;
@@ -523,12 +569,18 @@ ZSC.story = {
         await this.save("on"); this.placeFab(); break;
       }
       case "close": return this.toggle(false);
-      case "preview": this.ui.preview = !this.ui.preview; break;
+      case "preview": this.ui.preview = !this.ui.preview; this.placeFab(); break;
       case "cancel": this.ui.form = null; break;
       case "toggle":
         if (this.data.on[d.id]) delete this.data.on[d.id];
         else this.data.on[d.id] = { scope: "all" };
         await this.save("on"); this.placeFab(); break;
+      // 마켓 올리기: 서버가 없어서 지금은 이 기기 안에서 공개 표시만 바꾼다.
+      case "publish": {
+        const p = this.data.custom.find((x) => x.id === d.id);
+        if (p) { p.published = !p.published; await this.save("custom"); }
+        break;
+      }
       case "share":
         await navigator.clipboard.writeText(this.encode(this.patch(d.id))).catch(() => {});
         this.ui.copied = d.id; break;
@@ -547,7 +599,7 @@ ZSC.story = {
       case "save-patch": {
         if (!f.title || !String(f.title).trim() || !f.text || !String(f.text).trim()) { f.error = "제목과 지시문을 적어 주세요."; break; }
         if (ZSC.storyRules.forbidden(f.title + f.desc + f.text)) { f.error = "안전 정책을 피하려는 문장이 있어서 저장할 수 없어요."; break; }
-        await this.addCustom({ title: f.title.trim(), tags: f.tags, desc: (f.desc || "").trim(), text: f.text.trim() }, f.editId);
+        await this.addCustom({ title: f.title.trim(), tags: f.tags, desc: (f.desc || "").trim(), text: f.text.trim(), published: !!f.published }, f.editId);
         this.ui.form = null; this.ui.tag = "mine"; break;
       }
       case "import": this.ui.form = { type: "import" }; break;

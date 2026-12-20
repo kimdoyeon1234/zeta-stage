@@ -40,6 +40,7 @@
         "src/studio/designs.js",
         "src/studio/designs-genre.js",
         "src/studio/market.js",
+        "src/studio/colorpicker.js",
         "src/studio/studio.js",
         "src/studio/reader.js",
         "src/editor.js",
