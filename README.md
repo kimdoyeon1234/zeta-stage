@@ -6,11 +6,16 @@
 > 작가는 소개글을 **보고 싶어지는 첫 화면**으로, 사용자는 대화를 **원하는 방향으로** 이어 갈 수 있습니다.
 
 
-<p align="center">
-  <img src="docs/images/gif/zeta-stage-demo.gif" height="420" alt="Creator Studio 시연">
-  <img src="docs/images/gif/story-manager-demo.gif" height="420" alt="Story Manager 시연">
-</p>
-<p align="center">왼쪽 Creator Studio · 오른쪽 Story Manager (실제 제타 화면)</p>
+<table>
+  <tr>
+    <th>Creator Studio</th>
+    <th>Story Manager</th>
+  </tr>
+  <tr>
+    <td><img src="docs/images/gif/zeta-stage-demo.gif" width="500" alt="Creator Studio 시연"></td>
+    <td><img src="docs/images/gif/story-manager-demo.gif" width="260" alt="Story Manager 시연"></td>
+  </tr>
+</table>
 
 ▶ **시연 영상**: (유튜브 링크) · 📄 **개발 과정 설명서**: (PDF)
 
