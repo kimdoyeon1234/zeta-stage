@@ -136,18 +136,20 @@ ZSC.story = {
     this.data.events.forEach((e) => {
       if (e.status === "open") {
         // 미해결 사건은 이야기가 이어 갈 방향이라 단어가 안 나와도 매번 붙인다.
-        lines.event.push(`· 아직 풀리지 않은 일 "${e.title}": ${e.text} (서두르지 말고 자연스럽게 이 방향으로 이어 가. 이 일이 이야기 안에서 완전히 풀린 답변에만 맨 끝 줄에 ⟦해결: ${e.title}⟧ 이라고 적어)`);
+        lines.event.push(`· 아직 풀리지 않은 일 "${e.title}": ${e.text} (서두르지 말고 자연스럽게 이 방향으로 이어 가)`);
       } else if (this.mentioned(String(e.keys || "").split(","), context)) {
         lines.event.push(`· 지난 사건 "${e.title}": ${e.text} (이미 해결된 일이야)`);
       }
     });
     // 길이가 넘치면 사건, 인물, 패치 순으로 뒤에서부터 덜어 낸다.
-    const max = ZSC.storyRules.MAX_LENGTH - userText.length - this.HEAD.length - 4;
+    const max = ZSC.storyRules.MAX_LENGTH - userText.length - this.HEAD.length - this.RESOLVE_RULE.length - 6;
     const order = ["event", "person", "patch"];
     const size = () => order.reduce((n, k) => n + lines[k].join("\n").length + 1, 0);
     let cut = 0;
     for (const k of order) while (lines[k].length && size() > max) { lines[k].pop(); cut++; }
     const all = [...lines.patch, ...lines.person, ...lines.event];
+    // 해결 표시 규칙은 길이 때문에 덜어 내지 않도록 맨 끝에 따로 붙인다.
+    if (lines.event.some((l) => l.startsWith("· 아직"))) all.push(this.RESOLVE_RULE);
     if (!all.length) return null;
     return {
       block: "\n\n" + this.HEAD + "\n" + all.join("\n"),
@@ -218,25 +220,38 @@ ZSC.story = {
 
   // ---------- 미해결 사건 자동 해결 ----------
   // 미해결 사건을 보낼 때 "풀리면 ⟦해결: 제목⟧을 적어"라고 같이 보낸다. 캐릭터 답변에 그 표시가 나오면 해결로 바꾸고 표시는 지운다.
-  RESOLVED: /⟦\s*해결\s*[:：]\s*([^⟧]+?)\s*⟧/g,
+  RESOLVE_RULE: "· 규칙: 위의 아직 풀리지 않은 일이 내 메시지나 이번 답변으로 풀렸다면, 답변의 맨 마지막 줄에 ⟦해결: 그 일의 제목⟧ 을 반드시 한 줄로 적어. 이 표시는 화면에서 자동으로 지워지니 메모를 드러내는 게 아니야. 풀리지 않았으면 적지 마.",
+  // 모델이 괄호를 조금 다르게 적어도 잡는다. ⟦해결: 제목⟧, [해결: 제목], 【해결: 제목】
+  RESOLVED: /[⟦\[【［]\s*해결\s*[:：]\s*([^⟧\]】］\n]+?)\s*[⟧\]】］]/g,
+  norm(t) {
+    return String(t).replace(/[\s"'“”‘’「」『』]/g, "");
+  },
+  findOpen(title) {
+    const t = this.norm(title);
+    if (!t) return null;
+    const open = this.data.events.filter((x) => x.status === "open");
+    return open.find((x) => this.norm(x.title) === t) || open.find((x) => { const n = this.norm(x.title); return n && (n.includes(t) || t.includes(n)); });
+  },
   watchResolved() {
     document.querySelectorAll('[role="log"] .chat').forEach((chat) => {
-      if (chat.closest(".ml-auto") || !chat.textContent.includes("⟦")) return;
+      if (chat.closest(".ml-auto") || !/해결\s*[:：]/.test(chat.textContent)) return;
+      let changed = false;
+      // 1) 말풍선 전체 글에서 표시를 찾아 사건을 해결로 바꾼다. (굵게 처리 등으로 글이 쪼개져 있어도 잡히게)
+      for (const m of chat.textContent.matchAll(this.RESOLVED)) {
+        const ev = this.findOpen(m[1]);
+        if (!ev) continue;
+        ev.status = "done";
+        ev.auto = true;
+        if (!ev.keys) ev.keys = ev.title.split(/\s+/).filter((w) => w.length >= 2).join(", ");
+        changed = true;
+      }
+      // 2) 화면에서는 표시를 지운다.
       const walker = document.createTreeWalker(chat, NodeFilter.SHOW_TEXT);
       let node;
-      let changed = false;
       while ((node = walker.nextNode())) {
-        if (!node.data.includes("⟦")) continue;
-        node.data = node.data.replace(this.RESOLVED, (m, title) => {
-          const ev = this.data.events.find((x) => x.status === "open" && x.title.trim() === title.trim());
-          if (ev) {
-            ev.status = "done";
-            ev.auto = true;
-            if (!ev.keys) ev.keys = ev.title.split(/\s+/).filter((w) => w.length >= 2).join(", ");
-            changed = true;
-          }
-          return "";
-        }).replace(/\s+$/, "");
+        if (!/해결\s*[:：]/.test(node.data)) continue;
+        const next = node.data.replace(this.RESOLVED, "").replace(/\s+$/, "");
+        if (next !== node.data) node.data = next;
       }
       if (changed) { this.save("events"); this.render(); }
     });
