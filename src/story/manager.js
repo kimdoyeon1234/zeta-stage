@@ -264,6 +264,8 @@ ZSC.story = {
       .zsm-card-top strong { font-size: 13px; }
       .zsm-card p { margin: 0; color: #a8a8b0; font-size: 12px; line-height: 1.5; }
       .zsm-tag { font-size: 11px; color: #a8a8b0; }
+      .zsm-pub { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; color: #fff; background: color-mix(in srgb, var(--zsm-primary) 70%, transparent); }
+      .zsm-mini.pub { color: color-mix(in srgb, var(--zsm-primary) 45%, #fff); font-weight: 600; }
       .zsm-switch { margin-left: auto; position: relative; width: 36px; height: 20px; border-radius: 999px; border: 0; background: #4a4a50; cursor: pointer; flex: none; }
       .zsm-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 999px; background: #fff; transition: left .15s; }
       .zsm-switch.on { background: var(--zsm-primary); }
@@ -410,12 +412,13 @@ ZSC.story = {
       ${list.map((p) => {
         const on = this.data.on[p.id];
         return `<div class="zsm-card ${on ? "on" : ""}">
-          <div class="zsm-card-top"><strong>${e(p.title)}</strong><span class="zsm-tag">${p.tags.map((t) => "#" + e(t)).join(" ")}</span>
+          <div class="zsm-card-top"><strong>${e(p.title)}</strong>${p.published ? `<span class="zsm-pub">마켓 공개</span>` : ""}<span class="zsm-tag">${p.tags.map((t) => "#" + e(t)).join(" ")}</span>
             <button class="zsm-switch ${on ? "on" : ""}" data-act="toggle" data-id="${e(p.id)}" aria-label="켜기"></button></div>
           <p>${e(p.desc || "")}</p>
           <div class="zsm-row">
             ${on ? this.scopeDropdown(p.id, on, names) : ""}
-            ${p.custom ? `<button class="zsm-mini" data-act="share" data-id="${e(p.id)}">공유 코드 복사</button>
+            ${p.custom ? `<button class="zsm-mini ${p.published ? "" : "pub"}" data-act="publish" data-id="${e(p.id)}">${p.published ? "마켓에서 내리기" : "마켓에 올리기"}</button>
+              <button class="zsm-mini" data-act="share" data-id="${e(p.id)}">공유 코드 복사</button>
               <button class="zsm-mini" data-act="edit-patch" data-id="${e(p.id)}">고치기</button>
               <button class="zsm-mini" data-act="del-patch" data-id="${e(p.id)}">삭제</button>` : ""}
           </div>
@@ -557,6 +560,12 @@ ZSC.story = {
         if (this.data.on[d.id]) delete this.data.on[d.id];
         else this.data.on[d.id] = { scope: "all" };
         await this.save("on"); this.placeFab(); break;
+      // 마켓 올리기: 서버가 없어서 지금은 이 기기 안에서 공개 표시만 바꾼다.
+      case "publish": {
+        const p = this.data.custom.find((x) => x.id === d.id);
+        if (p) { p.published = !p.published; await this.save("custom"); }
+        break;
+      }
       case "share":
         await navigator.clipboard.writeText(this.encode(this.patch(d.id))).catch(() => {});
         this.ui.copied = d.id; break;
@@ -575,7 +584,7 @@ ZSC.story = {
       case "save-patch": {
         if (!f.title || !String(f.title).trim() || !f.text || !String(f.text).trim()) { f.error = "제목과 지시문을 적어 주세요."; break; }
         if (ZSC.storyRules.forbidden(f.title + f.desc + f.text)) { f.error = "안전 정책을 피하려는 문장이 있어서 저장할 수 없어요."; break; }
-        await this.addCustom({ title: f.title.trim(), tags: f.tags, desc: (f.desc || "").trim(), text: f.text.trim() }, f.editId);
+        await this.addCustom({ title: f.title.trim(), tags: f.tags, desc: (f.desc || "").trim(), text: f.text.trim(), published: !!f.published }, f.editId);
         this.ui.form = null; this.ui.tag = "mine"; break;
       }
       case "import": this.ui.form = { type: "import" }; break;
