@@ -1,14 +1,13 @@
 // [Story Manager] 제타 대화창(frame.pingpong.ai) 안에서 쓰는 사용자 도구.
 // - 프롬프트 패치: 켜 둔 지시문을 메시지를 보낼 때 뒤에 붙인다. 내 말풍선에서는 붙인 메모를 숨긴다.
 // - 내 인물 카드: 내가 이야기에 넣은 인물. 대화에 이름이나 별명이 나오면 설명을 붙이고, 사진이 있으면 프로필 사진으로 쓴다.
-// - 사건 카드: 지난 사건과 앞으로 가고 싶은 방향. 해결된 사건은 기억으로, 미해결 사건은 이어 갈 방향으로 붙인다.
 // 제타 대화창은 React라서, 입력창 값은 네이티브 setter로 바꾸고 input 이벤트를 보내야 상태에 반영된다.
 window.ZSC = window.ZSC || {};
 
 ZSC.story = {
   MARK: "\u2063[OOC",
   HEAD: "\u2063[OOC · 아래는 이야기 참고 메모예요. 답변에 그대로 드러내지 마세요]",
-  data: { custom: [], on: {}, stats: {}, people: [], events: [] },
+  data: { custom: [], on: {}, people: [] },
   ui: { open: false, tab: "patch", tag: "", query: "", form: null, preview: false },
 
   // ---------- 저장 ----------
@@ -35,12 +34,10 @@ ZSC.story = {
     const g = (k, f) => ZSC.util.get(k, f);
     this.data.custom = await g(this.key("custom"), []);
     this.data.on = await g(this.key("on"), {});
-    this.data.stats = await g(this.key("stats"), {});
     this.data.people = await g(this.key("people", true), []);
-    this.data.events = await g(this.key("events", true), []);
   },
   save(name) {
-    const perRoom = ["people", "events"].includes(name);
+    const perRoom = name === "people";
     return ZSC.util.set(this.key(name, perRoom), this.data[name]);
   },
 
@@ -57,10 +54,6 @@ ZSC.story = {
   recentText(n) {
     return this.rows().filter((r) => !this.isMine(r)).slice(-n)
       .map((r) => [...this.visible(r).querySelectorAll(".chat")].map((c) => c.innerText).join("\n")).join("\n");
-  },
-  lastLine() {
-    const text = this.recentText(1).trim();
-    return text.split(/\n+/).filter(Boolean).slice(0, 4).join(" ").slice(0, 300);
   },
   // 최근 대사에 나온 캐릭터 이름
   speakers(n = 6) {
@@ -123,7 +116,7 @@ ZSC.story = {
   build(userText) {
     const speakers = this.speakers();
     const context = userText + "\n" + this.recentText(3);
-    const lines = { patch: [], person: [], event: [] };
+    const lines = { patch: [], person: [] };
     this.activePatches(speakers).forEach(({ p, o }) => {
       lines.patch.push("· 지시: " + this.fillChar(p.text, o.scope === "char" ? o.char : "캐릭터"));
     });
@@ -133,25 +126,17 @@ ZSC.story = {
       const nick = String(c.nick || "").trim();
       lines.person.push(`· 인물 ${c.name}${nick ? ` (부르는 말: ${nick})` : ""}: ${c.desc}`);
     });
-    this.data.events.forEach((e) => {
-      if (e.status === "open") {
-        // 미해결 사건은 이야기가 이어 갈 방향이라 단어가 안 나와도 매번 붙인다.
-        lines.event.push(`· 아직 풀리지 않은 일 "${e.title}": ${e.text} (서두르지 말고 자연스럽게 이 방향으로 이어 가)`);
-      } else if (this.mentioned(String(e.keys || "").split(","), context)) {
-        lines.event.push(`· 지난 사건 "${e.title}": ${e.text} (이미 해결된 일이야)`);
-      }
-    });
-    // 길이가 넘치면 사건, 인물, 패치 순으로 뒤에서부터 덜어 낸다.
+    // 길이가 넘치면 인물, 패치 순으로 뒤에서부터 덜어 낸다.
     const max = ZSC.storyRules.MAX_LENGTH - userText.length - this.HEAD.length - 4;
-    const order = ["event", "person", "patch"];
+    const order = ["person", "patch"];
     const size = () => order.reduce((n, k) => n + lines[k].join("\n").length + 1, 0);
     let cut = 0;
     for (const k of order) while (lines[k].length && size() > max) { lines[k].pop(); cut++; }
-    const all = [...lines.patch, ...lines.person, ...lines.event];
+    const all = [...lines.patch, ...lines.person];
     if (!all.length) return null;
     return {
       block: "\n\n" + this.HEAD + "\n" + all.join("\n"),
-      counts: { patch: lines.patch.length, person: lines.person.length, event: lines.event.length },
+      counts: { patch: lines.patch.length, person: lines.person.length },
       cut,
       ids: this.activePatches(speakers).map(({ p }) => p.id),
     };
@@ -216,40 +201,6 @@ ZSC.story = {
     });
   },
 
-  // ---------- 미해결 사건 자동 해결 ----------
-  // 사건을 만든 뒤의 대화(내 메시지, 캐릭터 답변)를 ZSC.resolve로 읽어서, 사건이 풀렸으면 해결로 바꾸고 근거 대사를 남긴다.
-  // AI에게 판단을 맡기지 않아서 언제 바뀌는지 늘 같다. 해결 단어를 적어 두면 그 단어가 나올 때도 바꾼다.
-  lastIndex() {
-    let max = -1;
-    document.querySelectorAll('[role="log"] [data-index]').forEach((row) => { max = Math.max(max, Number(row.dataset.index) || 0); });
-    return max;
-  },
-  watchResolved() {
-    const open = this.data.events.filter((ev) => ev.status === "open");
-    if (!open.length) return;
-    const rows = [...document.querySelectorAll('[role="log"] [data-index]')];
-    let changed = false;
-    open.forEach((ev) => {
-      const info = ZSC.resolve.analyze(ev);
-      for (const row of rows) {
-        if (Number(row.dataset.index) <= (ev.since ?? -1)) continue;
-        const bubbles = [...row.querySelectorAll(".chat")];
-        let text = bubbles.length ? bubbles.map((b) => b.textContent).join("\n") : row.textContent;
-        const at = text.indexOf(this.MARK);
-        if (at >= 0) text = text.slice(0, at); // 내가 붙인 메모는 빼고 본다.
-        const proof = ZSC.resolve.check(info, text);
-        if (!proof) continue;
-        ev.status = "done";
-        ev.auto = true;
-        ev.proof = proof.length > 80 ? proof.slice(0, 80) + "…" : proof;
-        if (!ev.keys) ev.keys = [...info.targets, ev.title.split(/\s+/)[0]].filter((w) => w && w.length >= 2).slice(0, 3).join(", ");
-        changed = true;
-        break;
-      }
-    });
-    if (changed) { this.save("events"); this.render(); }
-  },
-
   // ---------- 내 인물 사진 ----------
   // 내가 만든 인물이 대화에 나오면 그 인물 사진을 프로필로 쓴다. (제타에서는 기본 사진으로 나오는 엑스트라)
   applyPhotos() {
@@ -305,7 +256,6 @@ ZSC.story = {
       .zsm-dd-list button { border: 0; background: none; text-align: left; padding: 9px 12px; font: inherit; font-size: 14px; color: #e5e5e5; cursor: pointer; }
       .zsm-dd-list button:hover { background: #222224; }
       .zsm-dd-list button.on { color: color-mix(in srgb, var(--zsm-primary) 45%, #fff); font-weight: 600; }
-      .zsm-proof { margin: 0; font-size: 12px; color: #9a9aa2; }
       .zsm-card { border-radius: 12px; background: rgba(255,255,255,.04); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
       .zsm-card.on { background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--zsm-primary) 45%, transparent); }
       .zsm-card-top { display: flex; align-items: center; gap: 8px; }
@@ -318,7 +268,6 @@ ZSC.story = {
       .zsm-switch.on::after { left: 18px; }
       .zsm-mini { white-space: nowrap; flex: none; border: 0; background: none; color: #9a9aa2; font: inherit; font-size: 12px; cursor: pointer; padding: 2px 4px; border-radius: 6px; }
       .zsm-mini:hover { color: #fff; background: rgba(255,255,255,.06); }
-      .zsm-mini.liked { color: #ff8fb0; }
       .zsm-btn { border: 0; border-radius: 8px; padding: 0 12px; height: 32px; background: rgba(255,255,255,.08); color: #fff; font: inherit; font-size: 13px; cursor: pointer; }
       .zsm-btn.primary { background: var(--zsm-primary); }
       .zsm-btn:disabled { opacity: .4; cursor: default; }
@@ -326,8 +275,6 @@ ZSC.story = {
       .zsm-error { color: #ff9a8a; font-size: 12px; }
       .zsm-label { color: #9a9aa2; font-size: 12px; }
       .zsm-photo { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; flex: none; background: #333; }
-      .zsm-status { border-radius: 999px; padding: 2px 8px; font-size: 11px; background: rgba(255,255,255,.08); color: #c8c8ce; border: 0; cursor: pointer; }
-      .zsm-status.open { background: rgba(255,196,90,.16); color: #ffd48a; }
       .zsm-preview { white-space: pre-wrap; font-size: 12px; color: #b8b8c0; background: rgba(0,0,0,.25); border-radius: 10px; padding: 8px 10px; }
       .zsm-empty { color: #8a8a92; text-align: center; padding: 18px 0; font-size: 12px; }
       .zsm-panel input[type=range] { accent-color: var(--zsm-primary); }
@@ -392,7 +339,7 @@ ZSC.story = {
   render() {
     if (!this.panel) return;
     const e = ZSC.util.escape;
-    const tabs = [["patch", "패치 마켓"], ["people", "내 인물"], ["events", "사건"]];
+    const tabs = [["patch", "패치 마켓"], ["people", "내 인물"]];
     const draft = this.composer() ? this.composer().value : "";
     const built = this.build(draft || " ");
     const length = built ? built.block.length : 0;
@@ -424,7 +371,7 @@ ZSC.story = {
       .filter((p) => !tag || (tag === "mine" ? p.custom : tag === "none" ? !p.tags.length : p.tags.includes(tag)))
       .filter((p) => !query || (p.title + p.desc + p.tags.join(" ")).includes(query))
       .sort((a, b) => {
-        const s = (p) => (this.data.on[p.id] ? 1e6 : 0) + ((this.data.stats[p.id] || {}).liked ? 1e4 : 0);
+        const s = (p) => (this.data.on[p.id] ? 1 : 0);
         return s(b) - s(a);
       });
     return `
@@ -438,14 +385,12 @@ ZSC.story = {
       ${conflicts.map(([a, b]) => `<div class="zsm-alert">${e(this.josa(a, "과/와"))} ${e(b)}는 서로 반대예요. 하나만 켜 주세요.</div>`).join("")}
       ${list.map((p) => {
         const on = this.data.on[p.id];
-        const st = this.data.stats[p.id] || {};
         return `<div class="zsm-card ${on ? "on" : ""}">
           <div class="zsm-card-top"><strong>${e(p.title)}</strong><span class="zsm-tag">${p.tags.map((t) => "#" + e(t)).join(" ")}</span>
             <button class="zsm-switch ${on ? "on" : ""}" data-act="toggle" data-id="${e(p.id)}" aria-label="켜기"></button></div>
           <p>${e(p.desc || "")}</p>
           <div class="zsm-row">
             ${on ? this.scopeDropdown(p.id, on, names) : ""}
-            <button class="zsm-mini ${st.liked ? "liked" : ""}" data-act="like" data-id="${e(p.id)}">${st.liked ? "♥" : "♡"} 효과 있었어요</button>
             ${p.custom ? `<button class="zsm-mini" data-act="share" data-id="${e(p.id)}">공유 코드 복사</button>
               <button class="zsm-mini" data-act="edit-patch" data-id="${e(p.id)}">고치기</button>
               <button class="zsm-mini" data-act="del-patch" data-id="${e(p.id)}">삭제</button>` : ""}
@@ -507,39 +452,6 @@ ZSC.story = {
       <div class="zsm-row"><button class="zsm-btn" data-act="new-person">인물 추가</button></div>`;
   },
 
-  render_events() {
-    const e = ZSC.util.escape;
-    const f = this.ui.form;
-    if (f && f.type === "event") {
-      return `
-        <label class="zsm-label">사건 이름</label><input class="zsm-input" data-field="title" value="${e(f.title || "")}" placeholder="예: 옥상에서 들킨 비밀">
-        <label class="zsm-label">내용</label><textarea class="zsm-area" data-field="text" placeholder="무슨 일이 있었는지, 또는 이야기가 흘러갔으면 하는 방향">${e(f.text || "")}</textarea>
-        <button class="zsm-mini" data-act="from-last" style="align-self:flex-start">최근 대사로 채우기</button>
-        <label class="zsm-label">상태</label>
-        <div class="zsm-row">
-          <button class="zsm-chip ${f.status === "open" ? "on" : ""}" data-status="open">미해결 · 이 방향으로 이어 가기</button>
-          <button class="zsm-chip ${f.status !== "open" ? "on" : ""}" data-status="done">해결 · 지난 일로 기억하기</button>
-        </div>
-        ${f.status === "open" ? `<label class="zsm-label">해결 단어 (선택. 사건 내용으로 알아서 판단하고, 여기 적은 단어가 나와도 해결로 바꿔요)</label>
-          <input class="zsm-input" data-field="done" value="${e(f.done || "")}" placeholder="예: 찾았, 찾아줬">` : `<label class="zsm-label">핵심 단어 (쉼표로 여러 개, 이 단어가 나오면 붙여요)</label>
-          <input class="zsm-input" data-field="keys" value="${e(f.keys || "")}" placeholder="예: 옥상, 비밀, 편지">`}
-        ${f.error ? `<div class="zsm-error">${e(f.error)}</div>` : ""}
-        <div class="zsm-row"><button class="zsm-btn primary" data-act="save-event">저장</button><button class="zsm-btn" data-act="cancel">취소</button></div>`;
-    }
-    const sorted = this.data.events.map((ev, i) => ({ ev, i })).sort((a, b) => (a.ev.status === "open" ? 0 : 1) - (b.ev.status === "open" ? 0 : 1));
-    return `${sorted.map(({ ev, i }) => `
-      <div class="zsm-card ${ev.status === "open" ? "on" : ""}">
-        <div class="zsm-card-top"><strong>${e(ev.title)}</strong>
-          <button class="zsm-status ${ev.status === "open" ? "open" : ""}" data-act="flip" data-i="${i}" title="눌러서 바꾸기">${ev.status === "open" ? "미해결" : ev.auto ? "해결 · 대화에서 풀림" : "해결"}</button>
-          <span style="margin-left:auto"><button class="zsm-mini" data-act="edit-event" data-i="${i}">고치기</button><button class="zsm-mini" data-act="del-event" data-i="${i}">삭제</button></span></div>
-        <p>${e(ev.text)}</p>
-        ${ev.status !== "open" && ev.proof ? `<p class="zsm-proof">풀린 대사 · ${e(ev.proof)}</p>` : ""}
-        ${ev.status === "open" ? (ev.done ? `<span class="zsm-tag">해결 단어 ${String(ev.done).split(",").map((k) => "#" + e(k.trim())).join(" ")}</span>` : "") : ev.keys ? `<span class="zsm-tag">${String(ev.keys).split(",").map((k) => "#" + e(k.trim())).join(" ")}</span>` : ""}
-      </div>`).join("") || `<div class="zsm-empty">미해결 사건은 이야기가 그쪽으로 흘러가게 매번 같이 보내고,<br>해결된 사건은 핵심 단어가 나올 때 기억으로 보내요.</div>`}
-      <div class="zsm-row"><button class="zsm-btn" data-act="new-event">사건 추가</button></div>`;
-  },
-
-  // ---------- 입력 처리 ----------
   onInput(event) {
     const field = event.target.dataset.field;
     if (!field) return;
@@ -602,7 +514,6 @@ ZSC.story = {
     if (d.tab) { this.ui.tab = d.tab; this.ui.form = null; }
     if (d.tag !== undefined && !d.formTag) this.ui.tag = d.tag;
     if (d.formTag) f.tags = f.tags.includes(d.formTag) ? f.tags.filter((x) => x !== d.formTag) : [...f.tags, d.formTag];
-    if (d.status) f.status = d.status;
     if (d.act !== "dd") this.ui.dd = null;
     switch (d.act) {
       case "dd": this.ui.dd = this.ui.dd === d.id ? null : d.id; break;
@@ -618,11 +529,6 @@ ZSC.story = {
         if (this.data.on[d.id]) delete this.data.on[d.id];
         else this.data.on[d.id] = { scope: "all" };
         await this.save("on"); this.placeFab(); break;
-      case "like": {
-        const st = this.data.stats[d.id] || {};
-        this.data.stats[d.id] = { ...st, liked: !st.liked };
-        await this.save("stats"); break;
-      }
       case "share":
         await navigator.clipboard.writeText(this.encode(this.patch(d.id))).catch(() => {});
         this.ui.copied = d.id; break;
@@ -663,28 +569,6 @@ ZSC.story = {
         if (f.editIndex >= 0) this.data.people[f.editIndex] = person; else this.data.people.push(person);
         await this.save("people"); this.ui.form = null; break;
       }
-      case "new-event": this.ui.form = { type: "event", status: "open" }; break;
-      case "edit-event": this.ui.form = { type: "event", ...this.data.events[d.i], editIndex: Number(d.i) }; break;
-      case "del-event": this.data.events.splice(Number(d.i), 1); await this.save("events"); break;
-      case "flip": {
-        const ev = this.data.events[d.i];
-        ev.status = ev.status === "open" ? "done" : "open";
-        ev.auto = false;
-        ev.proof = "";
-        if (ev.status === "open") ev.since = this.lastIndex();
-        if (ev.status === "done" && !ev.keys) ev.keys = ev.title.split(/\s+/).filter((w) => w.length >= 2).join(", ");
-        await this.save("events"); break;
-      }
-      case "from-last": f.text = this.lastLine(); break;
-      case "save-event": {
-        if (!f.title || !f.title.trim() || !f.text || !f.text.trim()) { f.error = "사건 이름과 내용을 적어 주세요."; break; }
-        if (f.status !== "open" && !(f.keys || "").trim()) { f.error = "해결된 사건은 언제 떠올릴지 핵심 단어를 적어 주세요."; break; }
-        const ev = { title: f.title.trim(), text: f.text.trim(), status: f.status === "open" ? "open" : "done", keys: (f.keys || "").trim(), done: (f.done || "").trim() };
-        // 해결 단어는 지금 이후의 대화에서만 찾는다. (사건을 만든 메시지에 단어가 이미 있어도 바로 풀리지 않게)
-        if (ev.status === "open") ev.since = this.lastIndex();
-        if (f.editIndex >= 0) this.data.events[f.editIndex] = ev; else this.data.events.push(ev);
-        await this.save("events"); this.ui.form = null; break;
-      }
       default: break;
     }
     if (d.act !== "share") this.ui.copied = null;
@@ -709,7 +593,7 @@ ZSC.story = {
     this.injectStyle();
     this.listenSend();
     chrome.storage.onChanged.addListener(() => this.load().then(() => { this.applyPhotos(); this.placeFab(); }));
-    const tick = () => { this.foldBubbles(); this.watchResolved(); this.applyPhotos(); this.placeFab(); };
+    const tick = () => { this.foldBubbles(); this.applyPhotos(); this.placeFab(); };
     // 답변이 흘러나오는 동안에도 멈추지 않게, 미루기 대신 최대 0.1초에 한 번씩 돌린다.
     let timer = null;
     let last = 0;
