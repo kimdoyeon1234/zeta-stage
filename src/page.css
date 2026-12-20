@@ -93,7 +93,7 @@
 /* 색·글꼴은 제타 클래스(ZSC.util.ZETA_CLASS)가 맡고, 여기서는 배치만 정한다. */
 .zsc-ed-entry-row { display: flex; flex-direction: row; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 16px; }
 .zsc-ed-entry-row > div:first-child { flex: 1 1 220px; min-width: 0; }
-.zsc-ed-entry-row ~ .zsc-ed-entry-row { padding-top: 16px; border-top: 1px solid rgba(255, 255, 255, .06); }
+.zsc-ed-entry-row + .zsc-ed-entry-row { padding-top: 16px; border-top: 1px solid rgba(255, 255, 255, .06); }
 
 /* ---------- 편집기 ---------- */
 .zsc-ed { position: fixed; inset: 0; z-index: 2147483000; display: grid; grid-template-columns: minmax(380px, 460px) 1fr; background: rgba(0, 0, 0, .7); color: #eee; font-size: 14px; font-family: var(--zsc-font, inherit); }
