@@ -376,6 +376,7 @@ ZSC.story = {
       });
     return `
       <input class="zsm-input" data-field="query" placeholder="패치 찾기" value="${e(query)}">
+      <div class="zsm-plist">
       <div class="zsm-row">
         <button class="zsm-chip ${tag ? "" : "on"}" data-tag="">전체</button>
         ${this.allTags().map((t) => `<button class="zsm-chip ${tag === t ? "on" : ""}" data-tag="${e(t)}">${e(t)}</button>`).join("")}
@@ -398,6 +399,7 @@ ZSC.story = {
           ${this.ui.copied === p.id ? `<div class="zsm-tag">복사했어요. 다른 사람이 "공유 코드로 가져오기"에 붙여 넣으면 돼요.</div>` : ""}
         </div>`;
       }).join("") || `<div class="zsm-empty">맞는 패치가 없어요.</div>`}
+      </div>
       <div class="zsm-row"><button class="zsm-btn" data-act="new-patch">내 패치 만들기</button><button class="zsm-btn" data-act="import">공유 코드로 가져오기</button></div>`;
   },
 
@@ -455,14 +457,17 @@ ZSC.story = {
   onInput(event) {
     const field = event.target.dataset.field;
     if (!field) return;
-    if (field === "query") { this.ui.query = event.target.value; this.renderKeepFocus(event.target); return; }
+    if (field === "query") { this.ui.query = event.target.value; this.renderList(); return; }
     if (this.ui.form && field !== "photo") this.ui.form[field] = event.target.value;
   },
-  renderKeepFocus(el) {
-    const pos = el.selectionStart;
-    this.render();
-    const again = this.panel.querySelector(`[data-field="${el.dataset.field}"]`);
-    if (again) { again.focus(); again.setSelectionRange(pos, pos); }
+  // 검색창은 다시 그리지 않고 목록만 바꾼다. 입력창을 새로 만들면 한글 조합이 끊겨 ㄷㅏㄴ처럼 풀어져 써진다.
+  renderList() {
+    const list = this.panel.querySelector(".zsm-plist");
+    if (!list) return this.render();
+    const box = document.createElement("div");
+    box.innerHTML = this.render_patch();
+    const next = box.querySelector(".zsm-plist");
+    if (next) list.innerHTML = next.innerHTML;
   },
   async onChange(event) {
     const t = event.target;
