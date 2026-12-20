@@ -106,6 +106,15 @@ Creator Studio의 **AI로 새 디자인**만 AI를 사용합니다.
 
 API 키는 브라우저(chrome.storage)에만 저장되며, 선택한 AI의 API 외에는 어디에도 전송되지 않습니다.
 
+<details>
+<summary>AI로 새 디자인 화면 보기</summary>
+
+원하는 분위기를 적으면 AI가 소개글 디자인을 새로 만들고, 사진을 넣은 뒤 소개글에 넣는 과정입니다. (AI가 만드는 동안 기다린 시간은 잘랐습니다.)
+
+<img src="docs/images/gif/6-ai-design.gif" width="640" alt="AI로 새 디자인">
+
+</details>
+
 ## 만들면서 지킨 원칙
 
 - **제타 화면을 해치지 않습니다.** 제타의 색과 컴포넌트 모양을 그대로 따르고, 확장이 없는 독자에게는 원래 화면이 보입니다.
