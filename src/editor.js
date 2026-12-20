@@ -31,15 +31,30 @@ ZSC.editor = {
           </div>
           <button type="button" class="${z.primary}" data-action="studio">디자인 편집기</button>
         </section>
+        <section class="zsc-ed-entry-row">
+          <div class="flex shrink flex-col gap-1">
+            <h4 class="${z.title}">대화 장면</h4>
+            <span class="${z.caption}">캐릭터 표정과 장소 배경을 등록하면 대화 중 상황에 맞춰 프로필 사진이 바뀌어요.</span>
+          </div>
+          <button type="button" class="${z.secondary}" data-action="scene">장면 설정</button>
+        </section>
       </div>`;
     section.after(card);
     card.addEventListener("click", (event) => {
       const button = event.target.closest("button");
       if (!button) return;
       if (button.dataset.action === "studio") ZSC.studio.open();
-      if (button.dataset.action === "open") this.open();
+      if (button.dataset.action === "scene") this.openScene();
       if (button.dataset.action === "ai") this.openAi(card);
     });
+  },
+
+  // 장면 설정을 열 때 이 작품의 캐릭터 이름(과 사진)을 같이 넘겨서, 설정 화면이 바로 그 캐릭터로 시작하게 한다.
+  async openScene() {
+    const list = ZSC.studio.readZetaCharacters().map((ch) => ({ name: ch.name, image: ch.image || "" }));
+    const cached = await ZSC.util.get(ZSC.studio.charCacheKey(), {});
+    Object.keys(cached).forEach((name) => { if (!list.some((ch) => ch.name === name)) list.push({ name, image: "" }); });
+    chrome.runtime.sendMessage({ type: "open-scene-setup", characters: list.slice(0, 12) });
   },
 
   // 처음 만든 "AI로 꾸미기"(원하는 느낌 → 연출)를 편집 화면에서 실행한다.

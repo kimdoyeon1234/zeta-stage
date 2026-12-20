@@ -57,6 +57,9 @@
       "all_frames": true,
       "js": [
         "src/common.js",
+        "src/scene/shared.js",
+        "src/scene/chat.js",
+        "src/scene/adapter.js",
         "src/story/patches.js",
         "src/story/manager.js"
       ]
@@ -76,5 +79,8 @@
         "https://zeta-ai.io/*"
       ]
     }
-  ]
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  }
 }
