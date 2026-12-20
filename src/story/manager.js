@@ -233,13 +233,15 @@ ZSC.story = {
       .zsm-tabs { display: flex; gap: 4px; padding: 10px 12px 0; border-bottom: 1px solid rgba(255,255,255,.08); }
       .zsm-tab { border: 0; background: none; color: #9a9aa2; padding: 8px 10px; cursor: pointer; font: inherit; border-bottom: 2px solid transparent; }
       .zsm-tab.on { color: #fff; border-color: var(--zsm-primary); }
-      .zsm-body { overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+      .zsm-body { overflow: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+      .zsm-plist { display: flex; flex-direction: column; gap: 10px; }
+      .zsm-plist > .zsm-row { margin-bottom: 2px; }
       .zsm-foot { padding: 10px 14px; border-top: 1px solid rgba(255,255,255,.08); display: flex; align-items: center; gap: 8px; color: #9a9aa2; font-size: 12px; }
       .zsm-foot .warn { color: #ffb4a8; }
       .zsm-x { border: 0; background: none; color: #9a9aa2; font-size: 18px; cursor: pointer; width: 32px; height: 32px; border-radius: 999px; }
       .zsm-x:hover { background: rgba(255,255,255,.08); color: #fff; }
-      .zsm-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-      .zsm-chip { border: 0; border-radius: 999px; padding: 5px 10px; background: rgba(255,255,255,.06); color: #c8c8ce; cursor: pointer; font: inherit; font-size: 12px; }
+      .zsm-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+      .zsm-chip { border: 0; border-radius: 999px; padding: 6px 12px; background: rgba(255,255,255,.06); color: #c8c8ce; cursor: pointer; font: inherit; font-size: 12px; }
       .zsm-chip.on { background: var(--zsm-primary); color: #fff; }
       .zsm-input, .zsm-area, .zsm-select { width: 100%; box-sizing: border-box; border: 1px solid rgba(255,255,255,.08); border-radius: 10px; background: rgba(255,255,255,.04);
         color: #eee; padding: 8px 10px; font: inherit; outline: none; }
@@ -256,7 +258,7 @@ ZSC.story = {
       .zsm-dd-list button { border: 0; background: none; text-align: left; padding: 9px 12px; font: inherit; font-size: 14px; color: #e5e5e5; cursor: pointer; }
       .zsm-dd-list button:hover { background: #222224; }
       .zsm-dd-list button.on { color: color-mix(in srgb, var(--zsm-primary) 45%, #fff); font-weight: 600; }
-      .zsm-card { border-radius: 12px; background: rgba(255,255,255,.04); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+      .zsm-card { border-radius: 12px; background: rgba(255,255,255,.04); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
       .zsm-card.on { background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--zsm-primary) 45%, transparent); }
       .zsm-card-top { display: flex; align-items: center; gap: 8px; }
       .zsm-card-top strong { font-size: 13px; }
@@ -275,7 +277,11 @@ ZSC.story = {
       .zsm-error { color: #ff9a8a; font-size: 12px; }
       .zsm-label { color: #9a9aa2; font-size: 12px; }
       .zsm-photo { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; flex: none; background: #333; }
-      .zsm-preview { white-space: pre-wrap; font-size: 12px; color: #b8b8c0; background: rgba(0,0,0,.25); border-radius: 10px; padding: 8px 10px; }
+      .zsm-preview { white-space: pre-wrap; font-size: 12px; line-height: 1.6; color: #b8b8c0; background: rgba(0,0,0,.25); border-radius: 10px; padding: 10px 12px; overflow: auto; box-sizing: border-box; }
+      .zsm-pwrap { flex: none; padding: 0 14px 14px; }
+      .zsm-grip { height: 14px; cursor: ns-resize; display: flex; align-items: center; justify-content: center; touch-action: none; }
+      .zsm-grip::before { content: ""; width: 36px; height: 4px; border-radius: 999px; background: rgba(255,255,255,.18); }
+      .zsm-grip:hover::before { background: rgba(255,255,255,.35); }
       .zsm-empty { color: #8a8a92; text-align: center; padding: 18px 0; font-size: 12px; }
       .zsm-panel input[type=range] { accent-color: var(--zsm-primary); }
 `;
@@ -319,7 +325,7 @@ ZSC.story = {
       const px = (name) => parseFloat(css.getPropertyValue(name)) || 0;
       const top = px("--safe-area-inset-top") + px("--header-below-safe-area") + 8;
       this.panel.style.bottom = bottom + "px";
-      this.panel.style.maxHeight = Math.max(240, Math.min(640, innerHeight - bottom - top)) + "px";
+      this.panel.style.maxHeight = Math.max(240, Math.min(this.ui.preview ? 2000 : 640, innerHeight - bottom - top)) + "px";
     }
   },
 
@@ -331,6 +337,23 @@ ZSC.story = {
     document.body.appendChild(this.panel);
     this.panel.addEventListener("click", (e) => this.onClick(e));
     this.panel.addEventListener("input", (e) => this.onInput(e));
+    // 미리 보기 위쪽 손잡이를 위로 끌면 미리 보기가 커진다. 패널은 아래가 고정이라 위로 늘어난다.
+    this.panel.addEventListener("pointerdown", (event) => {
+      const grip = event.target.closest(".zsm-grip");
+      if (!grip) return;
+      const box = this.panel.querySelector(".zsm-preview");
+      const startY = event.clientY, startH = box.offsetHeight;
+      const max = () => Math.max(120, parseFloat(this.panel.style.maxHeight || innerHeight) - 140);
+      grip.setPointerCapture(event.pointerId);
+      const move = (e) => {
+        const h = Math.round(Math.min(max(), Math.max(80, startH + startY - e.clientY)));
+        box.style.height = h + "px";
+        this.ui.previewH = h;
+      };
+      const up = () => { grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", up); grip.removeEventListener("pointercancel", up); };
+      grip.addEventListener("pointermove", move); grip.addEventListener("pointerup", up); grip.addEventListener("pointercancel", up);
+      event.preventDefault();
+    });
     this.panel.addEventListener("change", (e) => this.onChange(e));
     this.render();
     this.placeFab();
@@ -352,7 +375,7 @@ ZSC.story = {
         <span class="${warn ? "warn" : ""}">보낼 때 붙는 글 ${length.toLocaleString()}자${warn ? " · 길어서 답변이 짧아질 수 있어요" : ""}${built && built.cut ? ` · ${built.cut}개는 길이 때문에 빠져요` : ""}</span>
         <button class="zsm-mini" data-act="preview" style="margin-left:auto">${this.ui.preview ? "미리 보기 닫기" : "미리 보기"}</button>
       </div>
-      ${this.ui.preview ? `<div class="zsm-body" style="padding-top:0"><div class="zsm-preview">${built ? e(built.block.replace(this.HEAD, "").trim()) : "지금은 붙는 글이 없어요."}</div></div>` : ""}`;
+      ${this.ui.preview ? `<div class="zsm-pwrap"><div class="zsm-grip" title="위로 끌어서 크게 보기"></div><div class="zsm-preview" style="height:${this.ui.previewH || 160}px">${built ? e(built.block.replace(this.HEAD, "").trim()) : "지금은 붙는 글이 없어요."}</div></div>` : ""}`;
   },
 
   render_patch() {
@@ -528,7 +551,7 @@ ZSC.story = {
         await this.save("on"); this.placeFab(); break;
       }
       case "close": return this.toggle(false);
-      case "preview": this.ui.preview = !this.ui.preview; break;
+      case "preview": this.ui.preview = !this.ui.preview; this.placeFab(); break;
       case "cancel": this.ui.form = null; break;
       case "toggle":
         if (this.data.on[d.id]) delete this.data.on[d.id];
