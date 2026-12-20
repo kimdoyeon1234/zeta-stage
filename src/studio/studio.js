@@ -191,6 +191,7 @@ Object.assign(ZSC.studio, {
     const renderColors = () => {
       const box = $(".zsc-st-colors");
       box.hidden = !(design && design.colors);
+      ZSC.colorPicker.close();
       if (box.hidden) { box.innerHTML = ""; return; }
       if (!state.colors) state.colors = this.presetTheme(design.colors[0]);
       const t = state.colors;
@@ -210,24 +211,39 @@ Object.assign(ZSC.studio, {
             </button>`).join("")}
           </div>
           <div class="zsc-st-pickers">${this.THEME_KEYS.map((k) => `
-            <label><span class="zsc-st-dot" style="background:${esc(t[k])}"><input type="color" data-color="${k}" value="${esc(t[k])}"></span>${COLOR_LABELS[k]}</label>`).join("")}
+            <button type="button" class="zsc-st-pick" data-pick="${k}"><span class="zsc-st-dot" style="background:${esc(t[k])}"></span>${COLOR_LABELS[k]}</button>`).join("")}
           </div>
           <label class="zsc-st-glow"><span>네온 세기</span><input type="range" min="0" max="1" step="0.05" data-color="g" value="${esc(String(t.g))}"><em>${Math.round(t.g * 100)}%</em></label>
         </div>`;
     };
-    $(".zsc-st-colors").addEventListener("input", (event) => {
-      const k = event.target.dataset.color;
-      if (!k || !state.colors) return;
-      state.colors = Object.assign({}, state.colors, { [k]: k === "g" ? Number(event.target.value) : event.target.value });
+    const setColor = (k, value) => {
+      if (!state.colors) return;
+      state.colors = Object.assign({}, state.colors, { [k]: k === "g" ? Number(value) : value });
       const box = $(".zsc-st-colors");
       modal.querySelectorAll("[data-preset]").forEach((b) => b.classList.toggle("zsc-st-on", sameTheme(state.colors, this.presetTheme(design.colors[b.dataset.preset]))));
       if (k === "g") box.querySelector(".zsc-st-glow em").textContent = Math.round(state.colors.g * 100) + "%";
-      else event.target.parentElement.style.background = event.target.value;
+      else box.querySelector(`[data-pick="${k}"] .zsc-st-dot`).style.background = value;
       const i = this.THEME_KEYS.indexOf(k);
-      if (i >= 0) box.querySelectorAll(".zsc-st-sw i")[i].style.background = event.target.value;
+      if (i >= 0) box.querySelectorAll(".zsc-st-sw i")[i].style.background = value;
       const on = box.querySelector(".zsc-st-preset.zsc-st-on span:last-child");
       box.querySelector(".zsc-st-colors-name").textContent = on ? on.textContent : "직접 고른 색";
+      box.querySelectorAll(".zsc-st-pick").forEach((b) => b.classList.toggle("zsc-st-on", ZSC.colorPicker.el && b.dataset.pick === ZSC.colorPicker.key));
       update();
+    };
+    // 네온 세기 막대
+    $(".zsc-st-colors").addEventListener("input", (event) => {
+      if (event.target.dataset.color === "g") setColor("g", event.target.value);
+    });
+    // 색 동그라미를 누르면 제타 모양의 색 고르기 창을 띄운다.
+    $(".zsc-st-colors").addEventListener("click", (event) => {
+      const b = event.target.closest("[data-pick]");
+      if (!b || !state.colors) return;
+      event.preventDefault();
+      const k = b.dataset.pick;
+      if (ZSC.colorPicker.el && ZSC.colorPicker.key === k) { ZSC.colorPicker.close(); b.classList.remove("zsc-st-on"); return; }
+      ZSC.colorPicker.open(b.querySelector(".zsc-st-dot"), modal, state.colors[k], (hex) => setColor(k, hex));
+      ZSC.colorPicker.key = k;
+      $(".zsc-st-colors").querySelectorAll(".zsc-st-pick").forEach((x) => x.classList.toggle("zsc-st-on", x === b));
     });
 
     const setDesign = async (id) => {
@@ -286,7 +302,7 @@ Object.assign(ZSC.studio, {
       const target = event.target.closest("button");
       if (!target || target.closest(".zsc-st-sheet")) return;
       const action = target.dataset.action;
-      if (action === "close") { update(); modal.remove(); }
+      if (action === "close") { update(); ZSC.colorPicker.close(); modal.remove(); }
       if (target.dataset.design !== undefined) setDesign(target.dataset.design);
       if (target.dataset.preset !== undefined && design && design.colors) {
         state.colors = this.presetTheme(design.colors[Number(target.dataset.preset)]);
@@ -372,7 +388,7 @@ Object.assign(ZSC.studio, {
           state.base = this.introText() || md;
           clearTimeout(saveTimer);
           await ZSC.util.set(this.draftKey(), state);
-          modal.remove();
+          ZSC.colorPicker.close(); modal.remove();
           ZSC.reader.refresh();
           return;
         }
