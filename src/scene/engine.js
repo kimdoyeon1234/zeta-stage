@@ -1,17 +1,33 @@
 // [대화 장면] 백그라운드 쪽: 캐릭터 대사를 읽고 표정과 장소를 고른다.
 // 그림은 새로 만들지 않는다. 작가가 장면 설정 화면에서 등록한 표정·배경(장면 팩) 중에서만 고른다.
-// 그래서 독자는 이미지 생성 키가 필요 없고, 작가가 의도한 그림체 그대로 나온다.
+// AI를 부르지 않고 대사 속 낱말로 고르므로 API 키도 요금도 필요 없다.
 // background.js에서 importScripts로 불러온다. (scene/shared.js 다음)
-
-const SCENE_SYSTEM_PROMPT = `당신은 캐릭터 채팅의 장면 연출 담당입니다. 캐릭터의 최근 대사(지문 포함)를 읽고, 지금 화면에 보여 줄 캐릭터의 표정과 장소를 고릅니다.
-
-규칙:
-- emotion은 주어진 표정 목록의 key 중 하나만 씁니다. 지문(*...*, 괄호 안 묘사)에 표정·눈물·시선이 적혀 있으면 그것을 가장 우선합니다. 딱 맞는 표정이 없으면 가장 가까운 것을 고릅니다.
-- place는 주어진 장소 목록의 key 중 하나입니다. 대사에서 장소를 알 수 없거나 목록에 맞는 곳이 없으면 "same"을 씁니다 (이전 장소 유지).
-- 확신이 없으면 confidence를 낮게 줍니다. 0.5 미만이면 화면을 바꾸지 않습니다.`;
 
 // 캐릭터마다 지금 장소와 표정을 기억한다: scenestate:{캐릭터 id} = { emotion, place }
 const sceneStateKey = (charId) => "scenestate:" + charId;
+
+// 표정·장소 고르기: 마지막 대사 몇 줄에서 표정과 장소를 나타내는 낱말을 찾는다.
+const SCENE_WORDS = {
+  tears: /눈물|울먹|울었|울고|흐느|훌쩍/,
+  sad: /슬프|슬픈|시무룩|풀이 죽|한숨|씁쓸/,
+  angry: /화가|화를|짜증|노려|언성|버럭|이를 악/,
+  surprised: /놀라|놀란|깜짝|눈이 커|흠칫|당황/,
+  shy: /부끄|빨개|붉어|붉었|붉히|수줍|쑥스|귀끝|귀가 붉/,
+  laugh: /웃음을 터|크게 웃|깔깔|킥킥|폭소|소리 내어 웃/,
+  smile: /미소|웃었|웃으며|웃는|입꼬리가 올라|싱긋|빙긋/,
+  cold: /차갑|싸늘|냉랭|무표정|외면/,
+  serious: /진지|단호|굳은 얼굴|심각/,
+};
+function guessScene(message, emotions, places) {
+  const text = String(message).split("\n").slice(-4).join(" ");
+  const emotion = Object.keys(SCENE_WORDS).find((k) => emotions.includes(k) && SCENE_WORDS[k].test(text))
+    || (emotions.includes("smile") && SCENE_WORDS.laugh.test(text) ? "smile" : "")
+    || (emotions.includes("laugh") && SCENE_WORDS.smile.test(text) ? "laugh" : "")
+    || (emotions.includes("neutral") ? "neutral" : emotions[0]);
+  // 장소는 작가가 붙인 이름(예: 노을 진 옥상)의 낱말이 대사에 나오면 그곳으로 옮긴다.
+  const hit = places.find(([, p]) => String(p.label || "").split(/\s+/).filter((w) => w.length >= 2).some((w) => text.includes(w)));
+  return { emotion, place: hit ? hit[0] : "same", confidence: 0.8 };
+}
 
 async function classifyScene({ name, message }) {
   const charId = sceneCharId(name);
@@ -21,26 +37,8 @@ async function classifyScene({ name, message }) {
   const places = Object.entries(pack.places || {});
   const state = (await chrome.storage.local.get(sceneStateKey(charId)))[sceneStateKey(charId)] || { emotion: emotions[0], place: "" };
 
-  const schema = {
-    type: "object",
-    properties: {
-      emotion: { type: "string", enum: emotions },
-      place: { type: "string", enum: [...places.map(([key]) => key), "same"] },
-      confidence: { type: "number" },
-    },
-    required: ["emotion", "place", "confidence"],
-    additionalProperties: false,
-  };
-  const prompt = [
-    `# 캐릭터\n${name}`,
-    `# 표정 목록 (key: 뜻)\n${emotions.map((k) => `- ${k}: ${SCENE_EMOTIONS[k]}`).join("\n")}`,
-    `# 장소 목록 (key: 이름)\n${places.map(([key, p]) => `- ${key}: ${p.label}`).join("\n") || "(없음)"}`,
-    `# 지금 장소\n${state.place && pack.places[state.place] ? pack.places[state.place].label : "(모름)"}`,
-    `# 캐릭터의 최근 대사\n${String(message).slice(-1500)}`,
-  ].join("\n\n");
-
-  const settings = await loadSettings();
-  const raw = parseProfileJson(await callAI(settings, { system: SCENE_SYSTEM_PROMPT, prompt, schema }));
+  // AI를 부르지 않고 대사 속 낱말로 고른다. 대화할 때마다 API 요금이 들지 않게.
+  const raw = guessScene(message, emotions, places);
   if (Number(raw.confidence) >= 0.5) {
     if (emotions.includes(raw.emotion)) state.emotion = raw.emotion;
     if (raw.place !== "same" && pack.places[raw.place]) state.place = raw.place;

@@ -1,6 +1,6 @@
 // [대화 장면] 대화창 쪽: 캐릭터 대사 옆 프로필 사진을 "배경 + 표정" 두 레이어로 바꾼다.
 // - 작가가 장면 팩을 등록한 캐릭터만 바꾼다. 없으면 제타 원래 사진 그대로.
-// - 새 대사가 나오면 AI가 등록된 표정·장소 중에서 고르고, 레이어를 각각 부드럽게 바꾼다.
+// - 새 대사가 나오면 대사 속 낱말로 등록된 표정·장소 중에서 고르고, 레이어를 각각 부드럽게 바꾼다.
 //   (장소가 그대로면 배경은 가만히 있고 표정만 바뀐다)
 // - 메시지마다 고른 결과(표정 key, 장소 key)만 기억해 두어, 스크롤해서 지난 대사를 봐도 그때 장면이 남는다.
 window.ZSC = window.ZSC || {};
@@ -139,7 +139,7 @@ ZSC.scene = {
     if (await this.recall(target.key)) return; // 이미 고른 메시지
     const pack = this.packOf(target.name);
     const face = this.faceFor(target);
-    this.badge(face, "상황 읽는 중…");
+
     const result = await chrome.runtime.sendMessage({ type: "scene-classify", payload: { name: target.name, message: target.text } });
     if (!result || !result.ok) return this.badge(face, (result && result.error) || "상황을 읽지 못했어요", true);
     if (result.skipped) return this.badge(face, "");
