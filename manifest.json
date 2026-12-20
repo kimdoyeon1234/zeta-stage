@@ -49,6 +49,18 @@
         "src/page.css"
       ],
       "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://frame.pingpong.ai/*"
+      ],
+      "all_frames": true,
+      "js": [
+        "src/common.js",
+        "src/scene/shared.js",
+        "src/scene/chat.js",
+        "src/scene/adapter.js"
+      ]
     }
   ],
   "sandbox": {
@@ -65,5 +77,8 @@
         "https://zeta-ai.io/*"
       ]
     }
-  ]
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  }
 }

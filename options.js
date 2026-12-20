@@ -37,3 +37,8 @@ document.getElementById("save").addEventListener("click", async () => {
   keyInput.value = "";
   status.textContent = "저장했어요.";
 });
+
+// 대화 장면 설정 화면은 넓은 화면이 필요해서 새 탭으로 연다.
+document.getElementById("openScene").addEventListener("click", () => {
+  chrome.tabs.create({ url: chrome.runtime.getURL("scene-setup.html") });
+});
